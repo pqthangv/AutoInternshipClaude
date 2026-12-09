@@ -152,8 +152,8 @@ fixed like jobs; if it parsed none, add
 the jobs from resume-src/'s Experience section. The Fill button tidies
 the Role Descriptions; one it lists under Left gets that entry's bullets from resume-src/. A past job's location
 box it leaves (Workday or iCIMS) gets that entry's place from the resume, never the user's address. A Company
-box it leaves gets the name as the resume prints it, in plain text, with the place in Location; check both with
-one find before Save and Continue (filling.md, "Filling the form").
+box it leaves gets the name as the resume prints it, in plain text, with the place in Location; set them with
+form_input and check each before Save and Continue as below (filling.md, "Filling the form").
 On the review page, read every Role Description in the page text: a section heading ("Projects"), a "Name |
 tools" line, another job's first line or a sentence broken over two lines still in one goes under Left for you
 and on the For the user line, with the exact lines to delete; so does a Company or Job Title that isn't the
@@ -167,7 +167,11 @@ list only what nothing there, in the master resume or in the posting answers. Do
 answers under To save.
 Browser work (filling.md has the rest): find fields with find or read_page and click or scroll_to them by
 reference, never by screen position, and never scroll by screen position. At most one screenshot per page,
-as a call of its own, never inside a batch.
+as a call of its own, never inside a batch. Change a text box or text area that has text only with form_input:
+its reply names the value it replaced, which must be that box's old value. find can show a filled box as empty;
+never type into a box because of it. If a later read disagrees, form_input it once more: "previous" = your value
+means it held; another entry's value means the wrong box (put that one back too); else click it, ctrl+a, type
+once, and if it still doesn't hold, hand it over. Never click into a box that has text and type without ctrl+a.
 - Job folder: <folder>  Application link: <url; the fetch's apply_url when it has one>  Resume: <PDF path>  Answers: <drafts file, or none>
 - Cover letter: <letter path and cover-letter.txt path (and the combined PDF's), or none>  Master resume: <path>
 - Profile: <folder>/profile.json  Tracker: <folder>/tracker.xlsx
