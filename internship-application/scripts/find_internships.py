@@ -62,6 +62,7 @@ import urllib.request
 
 SOURCE = 'https://raw.githubusercontent.com/SimplifyJobs/Summer2027-Internships/dev/.github/scripts/listings.json'
 REPO = 'https://github.com/SimplifyJobs/Summer2027-Internships'
+SIMPLIFY_CACHE = 'simplify-summer2027-listings.json'  # in the temp folder (download())
 # speedyapply's README is its U.S. internship list (INTERN_INTL.md holds the rest), in three tables: FAANG+, Quant
 # and Other. Each is software (SWE) or AI/ML (AI) only.
 SPEEDY = [
@@ -195,19 +196,24 @@ def not_internship(title, term):
     return bool(NEW_GRAD.search(t)) and not re.search(r'\b(interns?|internships?|co-?ops?)\b', t)
 
 
-GRAD_TITLE = re.compile(r'\b(ph\.?\s?d|doctoral|doctorate|master\'?s|mba)\b')
+# "Postdoctoral Researcher" too. Not "MS" alone: Marvell's "AI-Native Development Platform Engineer Intern, MS" asks
+# for "a Bachelor's or Master's Degree" (the user applied, 2026-11-07); the posting's own lines decide (fetch_posting).
+GRAD_TITLE = re.compile(r'\b(ph\.?\s?d|doctoral|doctorate|master\'?s|masters|mba|postdoc\w*|post-doctoral)\b')
 UNDERGRAD_TITLE = re.compile(r'\b(bachelor\w*|undergrad\w*|under-graduate\w*|bs|ba)\b')
 # "Graduate Intern", "Graduate Co-op", "Graduate Research Assistant", "Internship - Data Science - Graduate": roles for
 # graduate students (all 159 such titles on the four lists on 2026-11-21; a few more are full-time graduate jobs,
-# "Graduate Engineer", also not for an undergraduate). Not "new/recent/college graduate" (not_internship's), a
-# graduation year or date ("Grad Year: Spring 2028", "graduating 2027"), or "must graduate by ...".
-NOT_GRAD_ROLE = re.compile(r'\b(new|recent|college|university)\s+graduates?\b|\bgraduate\s+(year|date|by|in|between|before|after|from)\b'
-                           r'|\b(will|to|must|expected to)\s+graduate\b')
+# "Graduate Engineer", also not for an undergraduate). "Grad Intern" the same (The Aerospace Corporation, Amgen).
+# Not "new/recent/college graduate" (not_internship's), a graduation year or date ("Grad Year: Spring 2028",
+# "graduating 2027"), "must graduate by ...", or "Data Scientist Intern - Grad Conversion" (an internship that turns
+# into a new-grad job). A year before it still counts: CVS lists "... Summer 2027 Undergrad" and "... Summer 2027
+# Graduate" as two postings.
+NOT_GRAD_ROLE = re.compile(r'\b(new|recent|college|university)\s+grad(uate)?s?\b|\bgrad(uate)?\s+(year|date|by|in|between|before|after|from)\b'
+                           r'|\bgrad(uate)?\W+conversion\b|\b(will|to|must|expected to)\s+graduate\b')
 
 
 def graduate_title(title):
     t = NOT_GRAD_ROLE.sub(' ', str(title or '').lower())
-    return bool(re.search(r'\bgraduate\b', t))
+    return bool(re.search(r'\bgrad(uate)?\b', t))
 
 
 def title_rules_out(title, degree):
@@ -248,17 +254,24 @@ def link_words(url):
 # Development Engineer", "AI Product Manager" and "... St. Cloud". A title that names no kind ("Systems Engineer
 # Intern") is kept: it can't tell.
 STRONG = {
-    'software': re.compile(r'\b(software|swe|sde|sdet|developers?|software development|programm(er|ing)|full[- ]?stack|devops|'
+    'software': re.compile(r'\b(software|sw|swe|sde|sdet|developers?|software development|programm(er|ing)|full[- ]?stack|devops|'
                            r'site reliability|sre|application development|app development|cyber ?security|security engineer\w*|'
                            r'test automation|quality assurance|qa|forward deployed|computer science|database|linux|windows engineer|'
                            r'gameplay|coding|graphics engineer\w*|tools engineer\w*|compilers?|python|java|javascript|typescript|c\+\+|'
                            r'quant\w* develop\w*|engineering summer analyst)(?![\w+])'),
-    'data': re.compile(r'\b(machine learning|ml|deep learning|computer vision|nlp|natural language|llms?|genai|data scien\w*|'
+    'data': re.compile(r'\b(machine learning|ml|aiml|deep learning|computer vision|nlp|natural language|llms?|genai|data scien\w*|'
                        r'data engineer\w*|data analy\w*|analytics|statistic\w*|biostatistic\w*)\b'),
     'hardware': re.compile(r'\b(hardware|electrical|electronics|firmware|fpga|asic|rtl|vlsi|analog|rf|rfid|circuits?|pcb|mechanical|'
                            r'industrial engineer\w*|process engineer\w*|civil|structural|aerospace|failure analysis|layout|optical|'
-                           r'photonics?|lasers?|plasma|mixed signal|voltage|power electronics|device engineer\w*|test engineer\w*)\b'),
-    'product': re.compile(r'\b(product manag\w*|product owner|program manag\w*|project manag\w*|product design\w*|ux)\b'),
+                           r'photonics?|lasers?|plasma|mixed signal|voltage|power electronics|device engineer\w*|test engineer\w*|'
+                           # chip, RF and electronics work whose titles name no "hardware" word (the user's skips, 2026-12)
+                           r'ic|rfic|radio frequency|power amplifiers?|antennas?|microwave|physical design|design verification|'
+                           r'dv engineer\w*|functional validation|static timing|sta|dft|design for test|emulation|'
+                           r'signal integrity|power integrity|digital design|'
+                           r'electronic (design|systems?)(?! automation)|'  # EDA tools are software
+                           r'cpu architecture|ssd|component engineer\w*|integration (&|and) test|test bench|power systems|plc)\b'),
+    'product': re.compile(r'\b(product manag\w*|product owner|program manag\w*|project manag\w*|product design\w*|ux|'
+                          r'product planning|product line|(?<!data )product (intern|internship)s?)\b'),  # not "Data Product Internship"
     'quant': re.compile(r'\b(trading|traders?|quants?|quantitative (research\w*|trad\w*|analyst|analysis|strateg\w*|finance|modell?ing))\b'),
     # Departments and fields: a weak software or data word beside one still fits ("Financial AI Engineering Intern",
     # "Manufacturing AI Intern"); alone ("Marketing Analyst Intern") it doesn't.
@@ -266,23 +279,32 @@ STRONG = {
                         r'talent acquisition|talent management|legal|business development|supply chain|logistics|procurement|'
                         r'consult\w*|account manag\w*|actuar\w*|underwrit\w*|investment|banking|graphic design\w*|clinical|nurs\w*|'
                         r'pharm\w*|biolog\w*|chemist\w*|chemical|manufacturing|industrial|semiconductor\w*|silicon|chips?|materials?|'
-                        r'packaging|battery|thermal|assembly)\b'),
+                        r'packaging|battery|thermal|assembly|'
+                        r'e-?commerce|customer experience|cx|econom\w*|compliance|claims|change management|merchandis\w*|'
+                        r'store (executive|manager|operations|leadership)|revenue operations|business insights|business research|'
+                        r'oversight|regulatory|real estate|construction|estimating|advertising|brand|designers?|product support|'
+                        r'service engineering)\b'),
 }
 WEAK = {
-    'software': re.compile(r'\b(web|mobile|ios|android|cloud|aws|azure|platform engineer\w*|infrastructure|front[- ]?end|back[- ]?end|'
+    'software': re.compile(r'\b(web|mobile|ios|android|cloud|aws|azure|platform (engineer\w*|reliability)|infrastructure|front[- ]?end|back[- ]?end|ui|'
                            r'development engineer\w*|applications? engineer\w*|automation engineer\w*|information technology|'
-                           r'technology|games?)\b'),
+                           # "Risk Tech Internship", "Tech Art Intern"; not "Global Frontier Tech Recruitment Program"
+                           r'technology|tech (art )?(intern|internship)s?|games?)\b'),
     'data': re.compile(r'\b(data|ai|artificial intelligence|generative|business intelligence|power bi|scientists?|research engineer\w*|'
                        r'robot\w*|autonomy|autonomous|perception|predictive|model(l)?er|model(l)?ing)\b'),
     # Words that name another kind of work loosely: beside a weak software or data word ("IT Operations Engineer",
     # "Data-Driven Sustainability") the title still fits; alone ("Summer Analyst Intern") it doesn't.
     'other': re.compile(r'\b(people|business analyst|business operations|business strategy|strategy|operations|communications|'
-                        r'sustainability|environmental|safety|policy|customer|summer analyst)\b'),
+                        r'sustainability|environmental|safety|policy|customer|summer analyst|'
+                        # hardware work alone ("Reliability Intern", "Design Engineer Intern - HBM", "Characterization
+                        # Engineer Co-op"), software beside a software word ("Cloud Reliability Engineer", "Frontend
+                        # Design Engineer")
+                        r'reliability|design engineer\w*|characterization)\b'),
 }
 PRODUCT_JOB = re.compile(r'\b(product manag\w*|product owner|program manag\w*|project manag\w*)\b')  # a PM role whatever else it says
 # A writing role whatever else it says: "Technical Writer Intern, Developer Experience" counted as software through
 # "Developer" (Together AI, 2026-11-20).
-WRITER_JOB = re.compile(r'\b(technical writ\w*|writers?|copywrit\w*)\b')
+WRITER_JOB = re.compile(r'\b(technical writ\w*|writers?|copywrit\w*|tech(nical)? publications)\b')
 
 
 def role_kinds(text):
@@ -329,6 +351,49 @@ def role_fits(title, wanted):
     if weak & wanted and not (strong - wanted - {'other'}):  # a department beside it is fine; hardware, trading or PM aren't
         return True
     return False if strong or weak else None
+
+
+# SimplifyJobs' own category, only for a title that names no kind of role: its Product and Quant listings with such
+# titles are product and business roles and trading risk ("Product Analyst Intern", "Quantitative Risk Intern": 77 of
+# the open listings on 2026-12-08). Not Hardware: 7 of the user's applications from 2026-11-17 on (software and data
+# only) were such titles filed under Hardware ("Camera Host Tools Intern", "Intern, ADAS Systems"); the picker's
+# hardware check (fetch_posting.py, reads_hardware) reads those postings instead.
+CATEGORY_KINDS = {'Product': 'product', 'Product Management': 'product', 'Quant': 'quant'}
+
+
+def listing_fits(title, url, wanted, category=None):
+    """role_fits() for a listing or queue line: when the title names no kind of role, the words of its Workday link
+    (which the lists shorten, "RF-Module-Design-Summer-Intern") decide, then the list's category."""
+    fit = role_fits(title, wanted)
+    if fit is not None or not wanted:
+        return fit
+    words = link_title(url)
+    if words and role_fits(words, wanted) is not None:
+        return role_fits(words, wanted)
+    kind = CATEGORY_KINDS.get(category or '')
+    return False if kind and kind not in wanted else None
+
+
+def cached_categories():
+    """{posting key: SimplifyJobs category} from the list's last download in the temp folder, whatever its age, so
+    --tidy stays offline; {} when there is none. Categories rarely change, and listing_fits() uses them only for
+    titles that name no kind of role."""
+    try:
+        listings = json.load(open(os.path.join(tempfile.gettempdir(), SIMPLIFY_CACHE), encoding='utf-8'))
+    except (OSError, ValueError):
+        return {}
+    out = {}
+    for x in listings if isinstance(listings, list) else []:
+        if x.get('category'):
+            for k in posting_keys(x.get('url'), x.get('company_name')):
+                out[k] = x['category']
+    return out
+
+
+def degree_rules_out(title, url, degree):
+    """title_rules_out() on the title or on its Workday link's words ("...-Data-Engineering-Grad-Intern_R017436",
+    listed as "Computer Science/Data Engineering Intern")."""
+    return title_rules_out(title, degree) or title_rules_out(link_title(url), degree)
 
 
 def role_words(wanted):
@@ -825,7 +890,8 @@ def tidy(folder):
     every pick against tracker.xlsx with one-off scripts. Matching uses the link, its job ID, and the company and
     role from the line's note (any status counts, Skipped included), then same_role() against the rows not Skipped
     (another requisition of a role already applied to). Lines whose title isn't a kind of role
-    profile.json's roleTypes asks for, or names another term ("Spring 2027 Co-op"), go too; batches had done that
+    profile.json's roleTypes asks for (listing_fits, with the categories of SimplifyJobs' last download), or names
+    another term ("Spring 2027 Co-op"), go too; batches had done that
     by hand over several rounds. Lines are moved, never deleted. Then the queue is sorted (sort_queue) from the
     fame tags already in the notes.
     """
@@ -842,6 +908,7 @@ def tidy(folder):
     wanted, term = wanted_roles(profile), profile_term(profile)
     degree = degree_level(((profile.get('education') or [{}])[0] or {}).get('degree', ''))
     applied = applied_roles({id(r): r for r in tracked.values()}.values())
+    categories = cached_categories() if wanted else {}
     for line in lines[:done_at]:
         m = re.search(r'https?://\S+', line)
         if not m:
@@ -868,13 +935,13 @@ def tidy(folder):
             moved.append((line, note or m.group(0), 'listed twice'))
         elif us_only and len(parts) > 2 and outside_us(parts[2]):
             moved.append((line.rstrip() + ' | not in the U.S.', note, 'not in the U.S.'))
-        elif len(parts) > 1 and role_fits(parts[1], wanted) is False:
+        elif len(parts) > 1 and listing_fits(parts[1], m.group(0), wanted, next((categories[k] for k in links if k in categories), None)) is False:
             moved.append((line.rstrip() + f' | skipped: not a {role_words(wanted)} role', note, 'not a wanted role'))
         elif len(parts) > 1 and other_term(parts[1], m.group(0), term):
             moved.append((line.rstrip() + ' | skipped: the title names another term', note, 'another term'))
         elif len(parts) > 1 and not_internship(parts[1], term):
             moved.append((line.rstrip() + ' | skipped: not an internship', note, 'not an internship'))
-        elif len(parts) > 1 and title_rules_out(parts[1], degree):
+        elif len(parts) > 1 and degree_rules_out(parts[1], m.group(0), degree):
             moved.append((line.rstrip() + ' | skipped: graduate-only role', note, 'graduate-only role'))
         else:
             keep.append(line)
@@ -920,7 +987,7 @@ def fetch():
     failed."""
     failed, simplify, speedy, vansh = [], [], [], []
     try:
-        simplify = json.loads(download(SOURCE, 'simplify-summer2027-listings.json'))
+        simplify = json.loads(download(SOURCE, SIMPLIFY_CACHE))
     except Exception as e:
         failed.append({'source': REPO, 'error': str(e)})
     for src in SPEEDY:
@@ -1186,7 +1253,7 @@ def main():
             skipped['not_internship'] += 1; continue
         if cats and not ({x.get('category')} | ({'Quant'} if x.get('quant') else set())) & cats:
             skipped['category'] += 1; continue
-        if role_fits(x.get('title'), wanted) is False:
+        if listing_fits(x.get('title'), x.get('url'), wanted, x.get('category')) is False:
             skipped['role'] += 1; continue
         if skip_listed(x.get('company_name'), skips):
             skipped['skip_list'] += 1; continue
@@ -1202,7 +1269,7 @@ def main():
         degrees = x.get('degrees') or []
         # The title counts even when the list names degrees: SimplifyJobs listed Highmark's "Evaluation Analytics
         # Graduate Intern" for undergraduates too.
-        if (degree and degrees and degree not in degrees) or title_rules_out(x.get('title'), degree):
+        if (degree and degrees and degree not in degrees) or degree_rules_out(x.get('title'), x.get('url'), degree):
             skipped['degree'] += 1; continue
         sp = x.get('sponsorship', '')
         if (drop_no_sponsor and sp == 'Does Not Offer Sponsorship') or \
