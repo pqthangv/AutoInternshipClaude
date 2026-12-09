@@ -102,13 +102,16 @@ In Review mode, stop when that last step opens.
 iCIMS's "Create a login" step (Login and Password boxes above the profile) is a form page: fill all of it, the
 files and the profile's email in Login included, and leave only the two password boxes. Then hand over: the user
 types a password in both and clicks Submit (filling.md, "Sign-ins and accounts"). Open iCIMS at the Application
-link (it ends in mobile=true&needsRedirect=false). If a page shows only "Skip Branding" and no fields, open its
-address again with mobile=true&needsRedirect=false in its query (in place of mobile=false); never click "Skip Branding"
-(filling.md, "Keep browser work cheap").
-A form that find can't see, inside a frame (iCIMS's last step: veteran, disability), has an "Open this form on its
-own page (AutoInternship)" link above it: add the tab's address to application-record.md as "- Step page: <address>",
-click the link by reference and fill the form there. No link after a second look 5 seconds later: stop on that step
-and hand the form over; never click by screen position or type the frame's address. After each Submit there, wait
+link (it ends in mobile=true&needsRedirect=false). If find shows an "iCIMS Content iFrame" where the page's fields
+should be (it happens after the user signs in or makes the login), or a page shows only "Skip Branding", open the
+tab's address with mobile=true&needsRedirect=false in its query (in place of mobile=false) in a new tab
+(tabs_create_mcp) and carry on there, leaving the old tab as it is; if the new tab shows the same, stop and hand
+the step over. Never click "Skip Branding" (filling.md, "Keep browser work cheap").
+A form that find can't see, inside an "iCIMS Form" frame (iCIMS's last step: veteran, disability), has an "Open
+this form on its own page (AutoInternship)" link above it: add the tab's address to application-record.md as
+"- Step page: <address>", click the link by reference and fill the form there. No link after a second look 5
+seconds later: if the tab's address has no mobile=true, open it in a new tab as above; else stop on that step and
+hand the form over. Never click by screen position or type the frame's address. After each Submit there, wait
 until the page changes, then open the step page again for the next form; fill the final one and leave it (filling.md,
 "iCIMS has no review page"). A page whose fields find lists is not in a frame, whatever read_page shows.
 On iCIMS, a list showing "— Make a Selection —" has a hidden empty list behind it (form_input finds no options):
@@ -131,8 +134,8 @@ it there (on iCIMS, Replace Resume shows the file box), stop on that step and ha
 file box, attach to the extension's "Resume file (AutoInternship)" box (on SmartRecruiters the Resume one lower
 down, never Easy Apply's at the top, and before pressing the Fill button); the line under it should say "The form
 shows <file name>", else one screenshot of the form's box decides (filling.md, "Attaching files").
-On iCIMS, when Candidate Profile is already completed when you get there, open it first at its own address,
-never by its circle: the step page's address with its last part changed to candidate and its query to
+On iCIMS, when Candidate Profile is already completed when you get there, open it first at its own address in a
+new tab (tabs_create_mcp; leave the old tab as it is), never by its circle: the step page's address with its last part changed to candidate and its query to
 mobile=true&needsRedirect=false. Replace the resume even when a file of that name shows, click its Submit, and
 write "replaced on step 1 (it showed <old file name>)" on the record's Resume line. If it doesn't open as the
 current step or won't attach, stop there and hand the resume over (filling.md, "Attaching files").
