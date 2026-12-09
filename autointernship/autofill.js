@@ -115,8 +115,23 @@
   // label without them (see matches()), and so does the now-or-later test here.
   const EXAMPLES = /\(\s*(e\.?\s?g\b\.?|i\.?\s?e\b\.?|(such as|for example|for instance|including|like)\b)[^)]*(\)|$)/g;
   const noExamples = (s) => s.replace(EXAMPLES, ' ').replace(/\s+/g, ' ').trim();
+  // Some forms put the examples in sentences of their own. T-Mobile asks "Do you now or will you in the future
+  // require sponsorship of a visa for employment authorization in the United States? For example, are you
+  // currently in the U.S. on an H-1B, F-1 OPT/CPT, TN, ... or an EAD issued in connection with an application for
+  // permanent residence (Form I-485)?", and IMC "Will you require immigration sponsorship to begin working for IMC?
+  // Examples of sponsorship would include ... H-1B ...". Those sentences list cases; they don't ask anything. With
+  // them, T-Mobile's label was too long for the sponsorship rule, and IMC's "H-1B" gave a question about starting
+  // the job the future answer. The sponsorship rule and its helpers read the label without them (sponsorText),
+  // unless nothing else is left. Other rules keep noExamples alone.
+  const EXAMPLE_START = /^(for (example|instance)\b|e\.\s?g\.|i\.\s?e\.|such as\b|examples?( of [a-z\s/-]{1,40}?)? ((would|could|may|might|can) )?(include\w*|are)\b|examples? (?=[^\s,]+,))/;
+  function sponsorText(label) {
+    const s = noExamples(label);
+    const parts = sentencesOf(s);
+    const kept = parts.filter((x) => !EXAMPLE_START.test(x));
+    return kept.length && kept.length < parts.length ? kept.join(' ') : s;
+  }
   function sponsorAnswer(p, label) {
-    label = noExamples(label);
+    label = sponsorText(label);
     const later = yn(p.needsSponsorship);
     const now = yn(p.needsSponsorshipForInternship);
     if (SPONSOR_LATER.test(label)) return later;
@@ -135,8 +150,8 @@
   // The usual question ("Will you now or in the future require sponsorship?"), not negated.
   const ASKS_SPONSOR = /\b(will|do|would|does) you\b(\s+(?!not\b|never\b)[\w-]+){0,6}\s+(require|need)\w*(\s+[\w()-]+){0,4}\s+sponsor\w*/;
   function sponsorQuestion(p, label) {
-    const asks = noExamples(label).match(/[^.?!]*\?/g);
-    const ask = asks ? asks[asks.length - 1] : noExamples(label);
+    const asks = sponsorText(label).match(/[^.?!]*\?/g);
+    const ask = asks ? asks[asks.length - 1] : sponsorText(label);
     if (!NO_SPONSOR.test(ask)) return sponsorAnswer(p, label);
     // Both ways in one sentence: which way Yes points isn't clear, so leave it.
     if (ASKS_SPONSOR.test(ask)) return null;
@@ -244,7 +259,7 @@
     { re: /\bavailable (until|through)\b|\b(internship|availability) end( date)?\b|\bend date of (your )?availability\b|\blatest (possible )?end date\b/, max: 100, kinds: ['text'], value: (p) => p.availableUntil },
 
     { re: /\byears of (\w+ )?experience\b|\bhow many years\b/, max: 70, not: /\b(with|using|in)\b/, value: (p) => p.yearsExperience },
-    { re: /\bsponsor\w*/, max: 250, yesno: true, countryCheck: true, kinds: YESNO_KINDS, value: sponsorQuestion },
+    { re: /\bsponsor\w*/, max: 250, yesno: true, countryCheck: true, kinds: YESNO_KINDS, clean: sponsorText, only: isSponsorQuestion, value: sponsorQuestion },
     { re: /\b(authori[sz]ed|eligible|permitted|entitled|legally able|allowed) to work\b|\bwork authori[sz]ation\b|\bright to work\b/, max: 250, not: /\bsponsor\w*/, yesno: true, countryCheck: true, kinds: YESNO_KINDS, value: (p, label) => (NAMES_PERMIT.test(noExamples(label)) ? null : yn(p.workAuthorized)) },
     { re: GOVERNMENT, max: 300, not: GOVERNMENT_NOT, yesno: true, kinds: YESNO_KINDS, value: governmentAnswer },
     // A text box gets Yes only for "will you relocate?": Oracle forms also have "Length of Willing to Relocate"
@@ -452,12 +467,13 @@
   function matches(rule, label, hints, el) {
     if (rule.within && !el.closest(rule.within)) return false;
     if (rule.home && inEntry(label, hints, el)) return false;
+    if (rule.only && label && !rule.only(label)) return false;
     const texts = label ? [label, ...hints] : hints;
     if (rule.not && texts.some((t) => rule.not.test(t))) return false;
     const ac = acToken(el);
     if (rule.ac && ac && rule.ac.includes(ac)) return true;
     if (rule.type && el.type === rule.type) return true;
-    const q = label && noExamples(label); // `not` above still sees the whole label
+    const q = label && (rule.clean || noExamples)(label); // `not` above still sees the whole label
     if (q && (!rule.max || q.length <= rule.max) && rule.re.test(q)) return true;
     const hre = rule.hint || rule.re;
     return hints.some((h) => hre.test(h));
@@ -567,7 +583,7 @@
   // The questions in a label: its sentences ending in "?", or the whole label when none does. Sentences end at
   // ". ", "? " or "! ", not inside "U.S.", "e.g." or "3.0", and not at "..." (text left out).
   const ABBR_END = /(^|[\s(])([a-z]\.)+$|\b(etc|inc|ltd|co|corp|st|vs|no|jr|sr|dr|mr|mrs|ms|approx|dept)\.$/;
-  function questionsOf(label) {
+  function sentencesOf(label) {
     const parts = [];
     let start = 0;
     for (let i = 0; i < label.length; i++) {
@@ -579,6 +595,10 @@
       start = i + 1;
     }
     if (start < label.length) parts.push(label.slice(start).trim());
+    return parts;
+  }
+  function questionsOf(label) {
+    const parts = sentencesOf(label);
     const asks = parts.filter((s) => s.endsWith('?'));
     return asks.length ? asks : [label];
   }
@@ -618,8 +638,8 @@
   // matches: Cyvl's "Would you need Cyvl to sponsor a visa for this internship?" got Yes from a saved answer to a
   // general sponsorship question, against the profile's No for the internship. The user chose the profile field.
   function internshipSponsorQuestion(p, label) {
-    const q = noExamples(label);
-    return /\bsponsor\w*/.test(q) && !!yn(p.needsSponsorshipForInternship) && !SPONSOR_LATER.test(q)
+    const q = sponsorText(label);
+    return isSponsorQuestion(label) && !!yn(p.needsSponsorshipForInternship) && !SPONSOR_LATER.test(q)
       && (SPONSOR_THIS_ROLE.test(q) || SPONSOR_NOW.test(q));
   }
 
@@ -630,10 +650,31 @@
   // choice: right before "(please) specify/provide..." or after "if (you selected)".
   const OTHER_DETAILS = /\bother\b[\s"'“”‘’(),:–—-]{0,5}(please\s+)?(provide|specify|explain|describe|elaborate|share)\b|\bif\s+(you\s+(selected|chose|choose|picked|answered|clicked)\s+)?["'“‘(]?other\b(?!\s+than\b)/;
 
+  // On a sponsorship question (one of its questions, examples left out, mentions sponsorship), the profile's two
+  // sponsorship answers come before saved answers whenever the sponsorship rule gives one, and a saved answer counts
+  // only when its words are in the question, not in its examples. Saved answers to other questions ("i-140" = No,
+  // "i-485" = No) matched the examples of Shure's "Will you now or in the future require sponsorship for an
+  // immigration-related employment benefit (i.e.: H-1B visa, CPT/STEM OPT, ..., I-140 portability or adjustment
+  // of status portability)?" and of T-Mobile's question above, and answered No on Shure and T-Mobile forms from late
+  // November on, for a profile that will need sponsorship. Sponsorship answers come only from the profile's own fields.
+  // The sponsorship rule itself (its `only`) answers only such questions: "JM Family is not sponsoring relocation
+  // / temporary housing costs ... Are you able to provide your own relocation/housing?" got its No, and "If you
+  // answered Yes above to requiring visa sponsorship ..., what is your current immigration status?" got "yes".
+  function isSponsorQuestion(label) {
+    return questionsOf(sponsorText(label)).some((q) => /\bsponsor\w*/.test(q));
+  }
+  function profileSponsors(p, label, hints, el, kind) {
+    const rule = RULES.find((r) => (r.kinds || DEFAULT_KINDS).includes(kind) && matches(r, label, hints, el));
+    return !!rule && rule.value === sponsorQuestion && countryOk(label, p) && !!yn(sponsorQuestion(p, label));
+  }
+
   function resolve(p, label, hints, el, kind, counters) {
     if ((kind === 'text' || kind === 'textarea') && OTHER_DETAILS.test(label)) return null;
-    // 1. Your saved answers come first, except on a sponsorship question about this internship only.
-    const saved = internshipSponsorQuestion(p, label) ? null : savedAnswer(p, label);
+    // 1. Your saved answers come first, except on a sponsorship question the profile answers (see
+    //    isSponsorQuestion; there they also skip the examples) and on one about this internship only.
+    const sponsorQ = isSponsorQuestion(label);
+    const saved = internshipSponsorQuestion(p, label) || (sponsorQ && profileSponsors(p, label, hints, el, kind))
+      ? null : savedAnswer(p, sponsorQ ? sponsorText(label) : label);
     if (saved) {
       const lead = saved.toLowerCase().match(/^(yes|no)\b/);
       return { value: saved, yesno: yn(saved.toLowerCase()), lead: lead && lead[1], rule: null };
