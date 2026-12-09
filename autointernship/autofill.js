@@ -123,7 +123,10 @@
   // them, T-Mobile's label was too long for the sponsorship rule, and IMC's "H-1B" gave a question about starting
   // the job the future answer. The sponsorship rule and its helpers read the label without them (sponsorText),
   // unless nothing else is left. Other rules keep noExamples alone.
-  const EXAMPLE_START = /^(for (example|instance)\b|e\.\s?g\.|i\.\s?e\.|such as\b|examples?( of [a-z\s/-]{1,40}?)? ((would|could|may|might|can) )?(include\w*|are)\b|examples? (?=[^\s,]+,))/;
+  // A sentence that only defines a term counts the same: Skyworks (SuccessFactors) asks "Will you now or in the future
+  // require “sponsorship for an immigration-related employment benefit?” For purposes of this question “sponsorship
+  // ...” includes, but is not limited to, “STEM Optional Practical Training, H-1B, ...”", a common wording.
+  const EXAMPLE_START = /^(for (example|instance)\b|e\.\s?g\.|i\.\s?e\.|such as\b|examples?( of [a-z\s/-]{1,40}?)? ((would|could|may|might|can) )?(include\w*|are)\b|examples? (?=[^\s,]+,)|for (the )?purposes? of this (question|section)\b)/;
   function sponsorText(label) {
     const s = noExamples(label);
     const parts = sentencesOf(s);
@@ -225,9 +228,13 @@
     { re: /\bportfolio\b|\bpersonal (web ?)?site\b|^(personal |your )?web ?site( url)?$|\bhomepage\b|^other (web ?site|url|link)s?$|^urls?$|\bblog\b/, max: 80, url: true, not: /\b(linked ?in|twitter|facebook|instagram|company|employer)\b/, value: (p) => p.portfolio || p.website },
     { re: /^(current |your |home )?location$|\bwhere are you (currently )?(located|based)\b|^city,? state\b|^current (city|location)\b|^location \(city\)$|^based in\b/, max: 60, home: true, value: loc },
     { re: /\bcity\b|\btown\b/, ac: ['address-level2'], max: 40, not: /\b(desired|prefer\w*|relocat\w*|birth)\b/, home: true, value: (p) => p.city },
-    { re: /^(state|province|region)$|^state ?(\/|or) ?province$|^state of residence$/, hint: /\b(state|province|region)$/, ac: ['address-level1'], max: 40, home: true, value: (p) => p.state },
+    // "Address State / Province" on SuccessFactors
+    { re: /^(address )?(state|province|region)$|^(address )?state ?(\/|or) ?province$|^state of residence$/, hint: /\b(state|province|region)$/, ac: ['address-level1'], max: 40, home: true, value: (p) => p.state },
     { re: /\bzip\b|\bpostal\b|\bpost ?code\b/, ac: ['postal-code'], max: 40, home: true, value: (p) => p.postalCode },
     { re: /\bcountry\b/, ac: ['country', 'country-name'], max: 40, not: /\b(code|phone|dial|citizen\w*|authori\w*|visa|which countr\w*|other countr\w*)\b/, home: true, value: (p) => p.country },
+    // The phone's country code as a list of countries ("United States (+1)"; SuccessFactors' required
+    // "Country/Region Code"). Lists only: a text box there wants digits.
+    { re: /\b(country|region)\b[^?]{0,15}\b(dial(l?ing)? )?code\b|\bdial(l?ing)? code\b/, max: 40, not: /\b(postal|zip|post)\b/, home: true, kinds: ['select'], value: (p) => p.country },
     { re: /\bstreet\b|^address( line)? ?1$|^(home |mailing |street |current )?address$/, hint: /\baddress line ?1$|\bstreet( address)?$|^address$/, ac: ['address-line1', 'street-address'], max: 40, not: /\b(e[ -]?mail|ip|web|url|line ?2|address ?2|apartment|apt|suite|city|state|zip|postal|country)\b/, home: true, value: (p) => p.street },
 
     { re: /\b(current|present|most recent|latest) (company|employer|organi[sz]ation)\b|^org$/, max: 60, not: /\b(refer\w*|previous|former|desired|why)\b/, value: W0('company') },
@@ -539,7 +546,8 @@
     return 0.5 * (inter / Math.min(A.size, B.size)) + 0.5 * (inter / (A.size + B.size - inter));
   }
 
-  const isPlaceholderOpt = (text, val) => !String(text).trim() || val === '' || /^(select|choose|please select|--|—|none selected)/i.test(String(text).trim());
+  // SuccessFactors starts every list with "No Selection", which /^no\b/ would otherwise take for a No.
+  const isPlaceholderOpt = (text, val) => !String(text).trim() || val === '' || /^(select|choose|please select|--|—|none selected|no selection$)/i.test(String(text).trim());
 
   const optionScore = (o, wants) => Math.max(...wants.map((w) => Math.max(sim(w, norm(o.text)), sim(w, norm(o.val)))));
 
@@ -554,7 +562,7 @@
 
   // options: [{ text, val, ...anything }] → best option or null
   function pickOption(options, res) {
-    if (res.pick) return res.pick(options); // self-identification answers bring their own matching
+    if (res.pick) return res.pick(options.filter((o) => !/^no selection$/i.test(String(o.text).trim()))); // self-identification answers bring their own matching
     const opts = options.filter((o) => !isPlaceholderOpt(o.text, o.val));
     if (res.yesno) {
       const want = res.yesno === 'yes' ? /^yes\b/ : /^no\b/;
@@ -581,25 +589,30 @@
   }
 
   // The questions in a label: its sentences ending in "?", or the whole label when none does. Sentences end at
-  // ". ", "? " or "! ", not inside "U.S.", "e.g." or "3.0", and not at "..." (text left out).
+  // ". ", "? " or "! ", also with closing quotes between ('benefit?” For ...'), not inside "U.S.", "e.g." or "3.0",
+  // and not at "..." (text left out).
   const ABBR_END = /(^|[\s(])([a-z]\.)+$|\b(etc|inc|ltd|co|corp|st|vs|no|jr|sr|dr|mr|mrs|ms|approx|dept)\.$/;
+  const CLOSE_QUOTE = /["”’']/;
   function sentencesOf(label) {
     const parts = [];
     let start = 0;
     for (let i = 0; i < label.length; i++) {
       const ch = label[i];
       if (ch !== '.' && ch !== '?' && ch !== '!') continue;
-      if (i + 1 < label.length && !/\s/.test(label[i + 1])) continue;
+      let end = i;
+      while (end + 1 < label.length && CLOSE_QUOTE.test(label[end + 1])) end++;
+      if (end + 1 < label.length && !/\s/.test(label[end + 1])) continue;
       if (ch === '.' && (label[i - 1] === '.' || ABBR_END.test(label.slice(start, i + 1)))) continue;
-      parts.push(label.slice(start, i + 1).trim());
-      start = i + 1;
+      parts.push(label.slice(start, end + 1).trim());
+      start = end + 1;
+      i = end;
     }
     if (start < label.length) parts.push(label.slice(start).trim());
     return parts;
   }
   function questionsOf(label) {
     const parts = sentencesOf(label);
-    const asks = parts.filter((s) => s.endsWith('?'));
+    const asks = parts.filter((s) => /\?["”’']*$/.test(s));
     return asks.length ? asks : [label];
   }
 
@@ -1250,12 +1263,20 @@
   // iCIMS's "— Make a Selection —", or nothing.
   const looksEmpty = (t) => {
     t = (t || '').replace(/^[—–\-\s]+/, '');
-    return !t || /^(select|choose|search|type|start typing|make a selection)\b/.test(t) || /\b(select|choose)( one| an option)?\.{0,3}$/.test(t);
+    return !t || /^(select|choose|search|type|start typing|make a selection)\b/.test(t) || /\b(select|choose)( one| an option)?\.{0,3}$/.test(t)
+      || t === 'no selection'; // SuccessFactors
   };
 
   // What the dropdown shows right now (its chosen value or placeholder), as written and lowercased.
   const shownRaw = (d) => String(d.el.tagName === 'BUTTON' || d.icims ? d.el.textContent : d.box === d.el ? d.el.value : cleanText(d.box)).replace(/\s+/g, ' ').trim();
   const shownText = (d) => norm(shownRaw(d)).slice(0, 200);
+
+  // SuccessFactors' list input. It builds its list (ul role=listbox, the input's aria-controls) on the first click,
+  // shows 100 options at a time (Address Country has ~250, so "United States" needs typing) and filters on key up.
+  // Known by its class, or by juic's ids ("340:_input" controlling "341:_listSelect"), which the signed-in form
+  // (Southern California Edison's, 2026-11-25) showed in Claude's reads.
+  const sfList = (el) => el.tagName === 'INPUT' && (el.classList.contains('rcmpaginatedselectinput')
+    || (/^\d+:_input$/.test(el.id) && /^\d+:_listSelect$/.test(el.getAttribute('aria-controls') || '')));
 
   // The visible box of a combobox input: the nearest wrapper that shows its placeholder or chosen value.
   // The real input can be tiny or hidden, and React-Select keeps the shown text beside the input's own
@@ -1266,7 +1287,9 @@
     // Oracle's dropdown input shows the chosen value itself; its wrapper holds only the label text
     // ("Country code"), which read as an answer already chosen.
     // SmartRecruiters' dropdown box (inside its spl-input component) is the same: it shows the choice as its value.
-    if (el.classList.contains('cx-select-input') || el.classList.contains('c-spl-input')) return isVisible(el) ? el : null;
+    // SuccessFactors' lists too (juic "paginated picklist": an input with "No Selection" as its placeholder and an
+    // arrow button beside it); the list opens on a click on the input itself, never on its wrapper.
+    if (el.classList.contains('cx-select-input') || el.classList.contains('c-spl-input') || sfList(el)) return isVisible(el) ? el : null;
     let fallback = null;
     for (let n = el.parentElement, i = 0; n && i < 6; i++, n = n.parentElement) {
       if (controlCount(n) > 1 || n.querySelector('label')) break;
@@ -1441,11 +1464,13 @@
     } else {
       press(box);
       // React-Select also opens on the down arrow, which works even when the browser window isn't focused.
-      if (!seen()) key(el, 'ArrowDown');
+      // Not SuccessFactors: any key down there counts as a second click and cancels the open.
+      if (!sfList(el) && !seen()) key(el, 'ArrowDown');
     }
     // iCIMS fetches its list after the open and shows its placeholder item meanwhile: wait for a real option.
+    // SuccessFactors fetches its options too, 200-600 ms on Skyworks' form (2026-12-09).
     const ready = icims ? () => { const o = seen(); return o && o.some((x) => !isPlaceholderOpt(x.text, x.val)) ? o : null; } : seen;
-    let options = await waitFor(ready, icims ? 4000 : 800);
+    let options = await waitFor(ready, icims || sfList(el) ? 4000 : 800);
     // On SmartRecruiters (whose lists these fills are new to) a tie between two different options is left:
     // its location box offers "Springfield, IL, US" and "Springfield, MO, US" for "Springfield".
     const strictTies = el.classList.contains('c-spl-input');
@@ -1459,10 +1484,10 @@
     const searchBox = search && search.querySelector('input.dropdown-search:not(.dropdown-invisible)');
     if (!pick && !res.pick && !res.yesno && ((el.tagName === 'INPUT' && !el.readOnly) || searchBox)) {
       typeInto(searchBox || el, res.value);
-      if (searchBox) searchBox.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, cancelable: true }));
+      if (searchBox || sfList(el)) (searchBox || el).dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, cancelable: true }));
       d.typed = true;
       d.search = searchBox;
-      pick = await waitFor(() => { const o = seen(); if (o) options = o; return choose(o); }, searchBox ? 5000 : 1500);
+      pick = await waitFor(() => { const o = seen(); if (o) options = o; return choose(o); }, searchBox ? 5000 : sfList(el) ? 3000 : 1500);
     }
 
     const list = listOf(options);
@@ -1637,7 +1662,8 @@
     if (!box || (!isVisible(box) && !radios.some(isVisible))) return;
     const raw = groupQuestion(radios, box);
     const options = radios.map((r) => ({ el: r, text: optionLabel(r), val: r.value }));
-    const checked = options.find((o) => o.el.checked);
+    // SuccessFactors ticks a "No Selection" choice in its gender question beforehand: that's no answer yet.
+    const checked = options.find((o) => o.el.checked && !/^no selection$/i.test(String(o.text).trim()));
     if (checked) { notePrefilled(stats, raw, checked.text); return; } // never overwrite
     const q = norm(raw);
     const res = q ? answerFor(p, groupAsk(q, options), [], radios[0], 'radio', counters) : null;
@@ -1788,6 +1814,9 @@
     const groups = new Map();
     const checkGroups = new Map();
     const dropdowns = [];
+    // SuccessFactors lists that are locked until an earlier one is chosen ("Address State / Province" opens once
+    // "Address Country" has a value): tried after the other dropdowns, if they're open by then.
+    const later = [];
 
     // First pass: plain fields are filled right away; custom dropdowns are queued for the second pass.
     for (const el of deepQuery(document, 'input, select, textarea, button[aria-haspopup="listbox"]')) {
@@ -1797,7 +1826,7 @@
       if (type === 'checkbox') { if (!el.disabled) addToGroup(checkGroups, el); continue; }
       if (type === 'file') { attachResume(el, resume, stats, state); continue; }
       if (tag === 'INPUT' && !FILLABLE_TYPES.has(type)) continue;
-      if (el.disabled) continue;
+      if (el.disabled) { if (sfList(el)) later.push(el); continue; }
       // React-Select adds a hidden copy of each required dropdown (aria-hidden, opacity 0) so the browser's
       // own "required" check works. Nobody fills it, but counting it listed every Greenhouse dropdown twice
       // in the report, once as an unlabeled "Select..." text box.
@@ -1888,7 +1917,19 @@
     for (const g of deepQuery(document, '[role="radiogroup"]')) await fillPillGroup(g, p, counters, stats);
 
     // Second pass: custom dropdowns, one at a time. Ones with no answer in your profile aren't even opened.
-    for (const d of dropdowns) {
+    // Once the queue is done, the locked SuccessFactors lists that have opened up since join it.
+    let unlocked = false;
+    for (let i = 0; i < dropdowns.length || (!unlocked && later.length); i++) {
+      if (i === dropdowns.length) {
+        unlocked = true;
+        await wait(500); // the site unlocks them after the earlier pick
+        for (const el of later) {
+          const box = !el.disabled && comboBox(el);
+          if (box && !box.hasAttribute(MARK)) dropdowns.push({ el, box, res: answerFor(p, labelFor(el), hintsFor(el), el, 'select', counters), raw: rawLabel(el) });
+        }
+        if (i === dropdowns.length) break;
+      }
+      const d = dropdowns[i];
       const required = isRequired(d.el, d.raw);
       // The site may have filled it since the first pass: Oracle fills City, County and State from the
       // ZIP code chosen just before. Never overwritten, like any other answer already there.

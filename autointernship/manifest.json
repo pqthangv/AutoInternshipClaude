@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "AutoInternship",
-  "version": "1.1.14",
+  "version": "1.1.15",
   "description": "Fill job applications from your saved profile, then hand the rest to Claude.",
   "permissions": ["storage", "activeTab", "scripting"],
   "host_permissions": [
@@ -16,7 +16,12 @@
     "https://*.icims.com/*",
     "https://*.jobvite.com/*",
     "https://*.bamboohr.com/*",
-    "https://*.oraclecloud.com/*"
+    "https://*.oraclecloud.com/*",
+    "https://*.successfactors.com/*",
+    "https://*.successfactors.eu/*",
+    "https://*.sapsf.com/*",
+    "https://*.sapsf.eu/*",
+    "https://*.ns2cloud.com/*"
   ],
   "background": { "service_worker": "background.js" },
   "content_scripts": [
@@ -33,7 +38,17 @@
         "https://*.icims.com/*",
         "https://*.jobvite.com/*",
         "https://*.bamboohr.com/*",
-        "https://*.oraclecloud.com/hcmUI/CandidateExperience/*"
+        "https://*.oraclecloud.com/hcmUI/CandidateExperience/*",
+        "https://*.successfactors.com/career*",
+        "https://*.successfactors.com/portalcareer*",
+        "https://*.successfactors.eu/career*",
+        "https://*.successfactors.eu/portalcareer*",
+        "https://*.sapsf.com/career*",
+        "https://*.sapsf.com/portalcareer*",
+        "https://*.sapsf.eu/career*",
+        "https://*.sapsf.eu/portalcareer*",
+        "https://*.ns2cloud.com/career*",
+        "https://*.ns2cloud.com/portalcareer*"
       ],
       "js": ["bridge.js"],
       "all_frames": true,
