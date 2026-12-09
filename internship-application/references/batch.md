@@ -11,7 +11,7 @@ Use the subagent tool (Task or Agent, type `general-purpose`). Without one, foll
 
 ## The run
 
-1. **Tidy and pick the queue** (SKILL.md, "Batch runs"). Never pick from jobs.txt any other way. Judge each `to_judge` posting from its `screen_why` lines by SKILL.md step 2, here; move one that fails below `# done` with its reason and log it as `Skipped`. Then take the N asked for from `picks` and the `to_judge` postings that passed: those with `closes_soon` first, then by `order`. Take them only from the pick output (its `summary` lists them), never from the files in the postings folder. Never start a subagent for a posting in `moved_below_done`. Picks with `ok: false` are read in the browser by their tailoring subagent.
+1. **Tidy and pick the queue** (SKILL.md, "Batch runs"). Never pick from jobs.txt any other way. Judge each `to_judge` posting from its `screen_why` lines by SKILL.md step 2, here (for "reads like a hardware role", read the duties and qualifications in its posting file); move one that fails below `# done` with its reason and log it as `Skipped`. Then take the N asked for from `picks` and the `to_judge` postings that passed: those with `closes_soon` first, then by `order`. Take them only from the pick output (its `summary` lists them), never from the files in the postings folder. Never start a subagent for a posting in `moved_below_done`. Picks with `ok: false` are read in the browser by their tailoring subagent.
 
    **Refill** whenever a posting drops out before the hand-off (step 5): you judge it out, its tailoring subagent replies `Eligibility: skip`, or its first filling subagent stops because the posting is closed or rules the user out. Handle it as usual (below `# done` with its reason, logged as `Skipped` or shown at the checkpoint), then run the same `--pick` call again with `--refill`, the number missing (N minus the postings still going) and the same `--out-dir`; it passes over what this batch picked already. Leave out a pick whose link is already in this batch. Take the new `picks` and `to_judge` as above and send them through steps 2 to 4 like the rest: a site that has no sign-in tab yet gets one, with one more short sign-in message. Stop refilling when a call returns no picks or `stopped` says `end of queue` or `fetch limit`, and after five refills; then go with what's left and say so at the checkpoint or in the report.
 
@@ -101,7 +101,9 @@ site (filling.md, "iCIMS has no review page"). That step's heading counts its fo
 In Review mode, stop when that last step opens.
 iCIMS's "Create a login" step (Login and Password boxes above the profile) is a form page: fill all of it, the
 files and the profile's email in Login included, and leave only the two password boxes. Then hand over: the user
-types a password in both and clicks Submit (filling.md, "Sign-ins and accounts"). Open iCIMS at the Application
+types a password in both and clicks Submit (filling.md, "Sign-ins and accounts"). SuccessFactors' apply page with
+Choose Password and Retype Password boxes at the top is a form page too: fill all of it but those two; its Apply
+button sends the application, like Submit. Open iCIMS at the Application
 link (it ends in mobile=true&needsRedirect=false). If find shows an "iCIMS Content iFrame" where the page's fields
 should be (it happens after the user signs in or makes the login), or a page shows only "Skip Branding", open the
 tab's address with mobile=true&needsRedirect=false in its query (in place of mobile=false) in a new tab
@@ -127,13 +129,17 @@ If the tab stops answering right after an upload or click (Page still loading, R
 the site's message box is open: stop at the first such error, never reload or start over in another tab, and
 reply with Status: needs the user and "click OK on the site's message box in tab <id>" on the For the user line.
 Stop on a sign-in page or a page that only makes an account (Register, Create Account; not iCIMS's "Create a login"
-step above) and hand it over; never fill those.
+step or SuccessFactors' apply page above) and hand it over; never fill those.
 If the user's sign-in shows an error, stay on that page and put the error word for word on the For the user line.
 Don't leave the step that takes the resume until it shows the tailored PDF's file name; if you can't attach
 it there (on iCIMS, Replace Resume shows the file box), stop on that step and hand it over. When find shows no
 file box, attach to the extension's "Resume file (AutoInternship)" box (on SmartRecruiters the Resume one lower
 down, never Easy Apply's at the top, and before pressing the Fill button); the line under it should say "The form
 shows <file name>", else one screenshot of the form's box decides (filling.md, "Attaching files").
+On SuccessFactors, click the button find calls "Upload a Resume" (the small ⊕ icon; it isn't the file box), then
+attach to "Upload from Device" in the dialog it opens; the file's name or "File is uploaded successfully" under the
+box means it's attached. Lists showing "No Selection" that the report left: click the box, find its options, click
+one. Date boxes (MM/DD/YYYY): click, type the date, press Tab (filling.md, "Keep browser work cheap").
 On iCIMS, when Candidate Profile is already completed when you get there, open it first at its own address in a
 new tab (tabs_create_mcp; leave the old tab as it is), never by its circle: the step page's address with its last part changed to candidate and its query to
 mobile=true&needsRedirect=false. Replace the resume even when a file of that name shows, click its Submit, and

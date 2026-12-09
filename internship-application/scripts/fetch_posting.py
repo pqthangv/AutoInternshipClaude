@@ -942,6 +942,40 @@ GRAD_ONLY = re.compile(r'\b(ph\.?\s?d|doctoral|doctorate|master[\'’]?s|mba|gra
 UNDERGRAD = re.compile(r'\b(bachelor\w*|undergrad\w*|bs|ba|bsc|beng|bachelors|baccalaureate|freshm[ae]n|sophomores?|juniors?|seniors?)\b'
                        r'|\b(college|university)\b[^.]{0,20}\bor (an? )?(master|ph\.?d|graduate|doctoral)')
 ENROLLED = re.compile(r'\b(enrolled|pursuing|in the process of obtaining|working towards?|candidates?|students?)\b')
+# Who the posting is for, without "must" or "required": a qualification line that starts "Pursuing a Master's or PhD
+# in ..." (Medpace), "Actively pursuing a graduate degree" (Waters), "Candidates should be pursuing a Ph.D." (Analog
+# Devices), "We're looking for Master's and PhD students" (HPE Labs). Nine of twenty graduate-only postings the user
+# skipped by 2026-12-09 had passed the screen as ok this way.
+SEEKS = re.compile(r'^(currently |actively )?(pursuing|enrolled|working towards?)\b|\b(candidates|applicants|you|students)\s+(should|must|will)\s+be\b'
+                   r'|\b(looking for|seeking)\b[^.]{0,40}\bstudents\b')
+# Words that name hardware work in a posting's text. A title that names no kind of role ("Systems Engineering Intern",
+# "Engineering Internship") whose text names more of these than software or data words (SOFT_WORDS) reads like a
+# hardware role: a check for main, never a skip. Calibrated on the 1,423 saved postings of 2026-12-09: of the 136
+# with such titles, it marked 4 the user had skipped as hardware and 3 they had applied to (Philips' product lab and
+# GlobalFoundries' CPU design before roleTypes, SRC's mixed hardware and software role). Business words don't
+# separate: on titles like "Marketing Analytics Intern" they marked 8 postings the user applied to and 5 they skipped.
+HARD_WORDS = re.compile(r'\b(verilog|systemverilog|vhdl|rtl|fpga|asic|cadence|spice|pcb|oscilloscopes?|soldering|circuits?|analog|'
+                        r'electrical engineering|mechanical engineering|wafers?|tape-?out|uvm|timing closure|signal integrity|schematics?|'
+                        r'lab equipment|test benches|test bench|rf|antennas?|semiconductors?|solidworks|cad|labview|plc|multimeters?|'
+                        r'power electronics|microcontrollers?|electronics|silicon|transistors?|hardware)\b')
+SOFT_WORDS = re.compile(r'(?<![\w+#])(python|java|javascript|typescript|c\+\+|c#|golang|rust|sql|react|node\.?js|kubernetes|docker|aws|azure|'
+                        r'gcp|linux|git|apis?|back-?end|front-?end|full[- ]stack|software|machine learning|deep learning|pytorch|'
+                        r'tensorflow|data pipelines?|etl|spark|pandas|numpy|llms?|algorithms?|computer science|coding|programming|'
+                        r'scripting|ci/cd|devops|cloud|data science|statistic\w*|databases?|web|mobile|microservices?|code)(?![\w+#])')
+
+
+def reads_hardware(p, st):
+    """(check, why, sentence) when an unclear title's posting names more hardware than software or data words."""
+    wanted = st.get('wanted')
+    if not wanted or 'hardware' in wanted or fi.listing_fits(p['role'], p.get('url'), wanted) is not None:
+        return None
+    text = html.unescape(p['description'] or '').lower()
+    hard = sorted({m.group(0) for m in HARD_WORDS.finditer(text)})
+    soft = {m.group(0) for m in SOFT_WORDS.finditer(text)}
+    if len(hard) < 3 or len(hard) <= len(soft):
+        return None
+    best = max((s for s, _, _ in sentences(html.unescape(p['description'] or ''))), key=lambda s: len(set(HARD_WORDS.findall(s.lower()))), default='')
+    return ('check', f"reads like a hardware role ({', '.join(hard[:6])}; {len(soft)} software or data words)", best)
 # Kept whole when splitting sentences: "U.S.", "e.g.", "Ph.D.", "Inc."
 ABBREV = re.compile(r'(?:\b[A-Za-z]\.){2,}|\b(?:e\.g|i\.e|etc|inc|ltd|vs|incl|approx|ph\.d|no)\.', re.I)
 
@@ -1410,7 +1444,7 @@ def screen(p, st):
         elif on_visa and UNRESTRICTED.search(low):
             hits.append(('check', 'unrestricted work authorization', s))
         elif (undergrad and ENROLLED.search(low) and GRAD_ONLY.search(low) and not UNDERGRAD.search(low) and not maybe
-              and not preferred and not may and not re.search(r'\balso\b', low) and (needed or 'currently' in low)):
+              and not preferred and not may and not re.search(r'\balso\b', low) and (needed or 'currently' in low or SEEKS.search(low))):
             hits.append(('check', 'degree level', s))
         elif st['below_senior'] is False and st['sponsor'] and NO_SPONSOR.search(low):
             hits.append(('check', 'sponsorship', s))
@@ -1433,6 +1467,9 @@ def screen(p, st):
     if periods and st.get('available_from') and all(d < st['available_from'] for d, _, _, _, _ in periods):
         soft = any(h for _, h, _, _, _ in periods) or all(pref for _, _, _, pref, _ in periods)
         hits.append(('check' if soft else 'skip', f"starts before {st['available_text']}", periods[0][4]))
+    hard = reads_hardware(p, st)
+    if hard:
+        hits.append(hard)
     if not hits:
         return 'ok', []
     verdict = 'skip' if any(v == 'skip' for v, _, _ in hits) else 'check'
@@ -1641,7 +1678,7 @@ def fetch_item(n, url, out_dir, status, rows, blocked, note_company=None):
         if site == 'other' and (not p['role'] or not p['description']):
             raise Failed("the page's job data has no title or description. Open it in the browser.")
         if status:
-            p['screen'], p['screen_why'] = screen(p, status)
+            p['screen'], p['screen_why'] = screen({**p, 'url': url}, status)  # the link's words count for unclear titles
         p['cover_letter'], p['cover_line'] = cover_letter(site, p)
         path = os.path.join(out_dir, file_name(n, p))
         with open(path, 'w', encoding='utf-8') as f:
@@ -1900,7 +1937,7 @@ def pick_batch(a, status, rows, tracker_note):
         if fi.site_listed(url, sites):  # left in place, like skipped companies: the user may lift it
             passed['site on your skip list'] = passed.get('site on your skip list', 0) + 1
             continue
-        if title and fi.role_fits(title, wanted) is False:
+        if title and fi.listing_fits(title, url, wanted) is False:
             moved[i] = not_role
             continue
         if title and fi.other_term(title, url, term):
@@ -1912,7 +1949,7 @@ def pick_batch(a, status, rows, tracker_note):
         if title and title_early(title, status) == 'skip':
             moved[i] = f"starts before {status['available_text']}"
             continue
-        if title and fi.title_rules_out(title, status['degree']):
+        if title and fi.degree_rules_out(title, url, status['degree']):
             moved[i] = 'graduate-only role'
             continue
         # Another requisition of a role applied to, or of one picked today (DraftKings' JR15148 after JR15147). The
