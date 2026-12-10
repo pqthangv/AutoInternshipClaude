@@ -6,7 +6,8 @@ Usage:
 
 MASTER and TAILORED are the sources (.tex or .docx), not the PDFs, because bullets are easy to find there.
 
-For each bullet in TAILORED, finds the master bullet(s) it comes from and calls it:
+For each bullet in TAILORED, finds the master bullet(s) it comes from (a .tex master's commented-out bullets
+included, since a version may bring one back) and calls it:
   unchanged   word for word from the master (punctuation and spacing aside)
   reworded    rewritten from one master bullet
   merged      built from two master bullets (fine when every fact comes from them)
@@ -32,7 +33,7 @@ import sys
 import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from check_resume import tex_text  # same LaTeX cleanup the fact-check uses
+from check_resume import tex_text, commented_resume  # same LaTeX cleanup the fact-check uses
 
 STOP = set('a an and the of for to in on with by from at as into using via over per was were is are be this that its it '
            'my our their which who while also more than'.split())
@@ -53,9 +54,11 @@ def balanced(src, start):
     return src[start + 1:]
 
 
-def tex_bullets(path):
+def tex_bullets(path, with_comments=False):
+    """with_comments: also the bullets commented out in the source (the master's, which a version may bring back)."""
     src = open(path, encoding='utf-8', errors='replace').read()
-    src = re.sub(r'(?<!\\)%.*', '', src)
+    hidden = commented_resume(src) if with_comments else ''
+    src = re.sub(r'(?<!\\)%.*', '', src) + '\n' + hidden
     if '\\begin{document}' in src:
         src = src.split('\\begin{document}', 1)[1]  # skip the preamble, where commands like \resumeItem are defined
     raw = []
@@ -83,10 +86,10 @@ def tidy(b):
     return re.sub(r'\s+', ' ', b).strip(' -–•')
 
 
-def bullets(path):
+def bullets(path, with_comments=False):
     ext = os.path.splitext(path)[1].lower()
     if ext == '.tex':
-        raw = [tex_text(b) for b in tex_bullets(path)]
+        raw = [tex_text(b) for b in tex_bullets(path, with_comments)]
     elif ext == '.docx':
         raw = docx_bullets(path)
     else:
@@ -229,7 +232,7 @@ def main():
             print(json.dumps({'ok': False, 'error': f'not found: {p}'}))
             sys.exit(1)
     try:
-        master, tailored = bullets(master_path), bullets(tailored_path)
+        master, tailored = bullets(master_path, with_comments=True), bullets(tailored_path)
     except (ValueError, KeyError, zipfile.BadZipFile) as e:
         print(json.dumps({'ok': False, 'error': str(e)}))
         sys.exit(1)

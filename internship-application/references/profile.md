@@ -17,14 +17,14 @@ Only when the folder has no profile.json:
 
 - Work authorization: `workAuthorized` (yes/no) and the country (`authCountry`).
 - Sponsorship, two questions: needed now or in the future (`needsSponsorship`), and needed for the internship itself (`needsSponsorshipForInternship`). Never work these out yourself.
-- Class standing, internship term, available dates, enrolled now, returning to school after the internship, willing to relocate, work preference.
+- Class standing, internship term, available dates, enrolled now, returning to school after the internship, willing to relocate, work preference, 18 or older (`atLeast18`).
 - Government ties: a current or former government employee or official (`governmentEmployee`); a close relative who is one (`governmentRelative`).
 - Optional, voluntary self-identification: gender, pronouns, Hispanic or Latino, race, veteran status, disability, LGBTQ+, transgender, sexual orientation. Each is an answer, "decline", or empty (the user answers on each form). Never infer these from a name, photo or anything else.
 - Optional: `writingStyle` and `extraRules` for written answers; `roleTypes`, `skipCompanies` and `skipSites` for batches.
 
 ## Values
 
-- Yes-or-no fields take `"yes"`, `"no"` or `""` (not set): `enrolled`, `returningToSchool`, `workAuthorized`, `needsSponsorship`, `needsSponsorshipForInternship`, `willingToRelocate`, `governmentEmployee`, `governmentRelative`.
+- Yes-or-no fields take `"yes"`, `"no"` or `""` (not set): `enrolled`, `returningToSchool`, `workAuthorized`, `needsSponsorship`, `needsSponsorshipForInternship`, `willingToRelocate`, `governmentEmployee`, `governmentRelative`, `atLeast18`.
 - Self-identification takes these codes, or `""` to leave it for the user:
   - `gender`: `female`, `male`, `nonbinary`, `decline`
   - `pronouns`: `she` (she/her), `he` (he/him), `they` (they/them), `decline`. For other pronouns, leave it empty.
@@ -35,7 +35,7 @@ Only when the folder has no profile.json:
   - `lgbtq`: `yes`, `no`, `decline`
   - `transgender`: `yes`, `no`, `decline`
   - `sexualOrientation`: `straight`, `gay`, `lesbian`, `bisexual`, `pansexual`, `asexual`, `queer`, `decline`
-- Text as the user would write it: `classStanding` ("Sophomore"), `expectedGraduation` ("May 2028"), `internshipTerm` ("Summer 2027"), `availableFrom` and `availableUntil` ("June 1, 2027"), `workAuthDetails` (for written answers and the eligibility screen in fetch_posting.py, for example "F-1 student, eligible for CPT"), `salary`, `startDate`, `workPreference`, `summary`, `skills`, `yearsExperience`, `writingStyle`, and `extraRules` (one rule per line).
+- Text as the user would write it: `classStanding` ("Sophomore"), `expectedGraduation` ("May 2028"), `internshipTerm` ("Summer 2027"), `availableFrom` and `availableUntil` ("June 1, 2027"), `workAuthDetails` (for written answers and the eligibility screen in fetch_posting.py, for example "F-1 student, eligible for CPT"), `salary` (empty: salary questions get the middle of each posting's pay, filling.md), `startDate`, `workPreference`, `summary`, `skills`, `yearsExperience`, `writingStyle`, and `extraRules` (one rule per line).
 - Lists in one string, separated by commas: `roleTypes`, the kinds of role to apply to, from `software`, `data` (AI/ML and data), `hardware`, `product`, `quant` (empty: all); `skipCompanies`, companies batches pass over ("Northwind Labs, Fabrikam"); `skipSites`, application sites batches pass over, by domain ("example-jobs.com" covers every address on it). When the user says to skip a company, a kind of role or a site (one they can't sign in to) from now on, save it here.
 - List entries:
   - `education`: `{ "school", "degree", "field", "minor", "start", "end", "gpa" }`, GPA exactly as written.

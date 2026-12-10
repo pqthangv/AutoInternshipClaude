@@ -12,7 +12,7 @@ const AutoInternship = (() => {
       relevantCoursework: '', internshipTerm: '', availableFrom: '', availableUntil: '', workAuthDetails: '',
       summary: '', skills: '', yearsExperience: '',
       workAuthorized: '', authCountry: '', needsSponsorship: '', needsSponsorshipForInternship: '', willingToRelocate: '',
-      governmentEmployee: '', governmentRelative: '',
+      governmentEmployee: '', governmentRelative: '', atLeast18: '',
       salary: '', startDate: '', workPreference: '',
       // Voluntary self-identification. Empty means "leave it for me"; see SELF_ID_LABELS for the choices.
       gender: '', pronouns: '', hispanicLatino: '', race: '', veteranStatus: '', disabilityStatus: '', lgbtq: '',
