@@ -927,7 +927,11 @@ TRAINING_MAYBE = re.compile(r'\bother than\b|\bexcept\b')
 FUTURE_SPONSOR = re.compile(r'\bsponsor\w*[^.]{0,80}\b(future|continued|following|extend\w*)\b|\b(future|continued)\b[^.]{0,40}\bsponsor')
 SHORT_HEADING = re.compile(r'^[^.]{0,60}:$|^\S+(\s+\S+){0,2}$')
 PERMANENT_AUTH = re.compile(r'\bpermanent\b[^.]{0,30}\b(work|employment)\s+authori[sz]ation\b|\bpermanently authori[sz]ed\b'
-                            r'|\bauthori[sz](ed|ation) to (work permanently|permanently work)\b')  # Koch: "Legal authorization to work permanently"
+                            r'|\bauthori[sz](ed|ation) to (work permanently|permanently work)\b'  # Koch: "Legal authorization to work permanently"
+                            # Docusign: "authorized to work in the United States on a full-time, permanent basis without the
+                            # need for current or future sponsorship" (two postings tailored and dropped, 2026-12-09);
+                            # Takeda: "authorized to work in the U.S. on a permanent basis without requiring sponsorship"
+                            r'|\bauthori[sz](ed|ation) to work\b[^.]{0,60}\bon an? (full[- ]time,? )?permanent basis\b')
 PREFERRED_HEAD = re.compile(r'\b(prefer\w*|nice to have|bonus|pluses|desired|ideal\w*)\b', re.I)
 HEADING_WORDS = re.compile(r'\b(qualifications?|requirements?|skills|about|what you|who you|you will|you\'ll|we\'re looking|we are looking|'
                            r'responsibilit\w*|benefits|nice to have|bonus|preferred|minimum|basic|required|desired|eligibility|education)\b', re.I)
@@ -1026,6 +1030,10 @@ MONTH_ONLY_AFTER = re.compile(r'(\b(in|on|of|from|by|early|mid|late|beginning|en
 MAY_VERB = re.compile(r'\s+(vary|be|change|differ|depend|include|require|apply|also|not|have|need|work|start|begin)\b')
 # "May/June", "May or June", "June and July": a month right after another date in a list
 MONTH_LISTED = re.compile(r'(\/|\b(or|and|to|through)\s+((early|mid|late)\s*-?\s*)?)$')
+# ...or one that starts a range of months: "Timeframe: Summer (May-Aug 2027)" (Symbotic; two of its postings went
+# out before the user's start date, 2026-11-26 and 12-09, as only "Aug 2027" was read). Not "May vary".
+MONTH_RANGE_NEXT = re.compile(r'\s*(-|–|—|\bto\b|\bthrough\b|\bthru\b)\s*(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|'
+                              r'aug(ust)?|sept?(ember)?|oct(ober)?|nov(ember)?|dec(ember)?)\b')
 
 
 def dates_in(text, year):
@@ -1040,7 +1048,8 @@ def dates_in(text, year):
             day, yr = (int(m.group(2)) if m.group(2) else None), (int(m.group(3)) if m.group(3) else year)
             before = text[:m.start()]
             listed = out and m.start() - out[-1][1] <= 14 and MONTH_LISTED.search(before)
-            if day is None and not m.group(3) and not MONTH_ONLY_AFTER.search(before) and not listed:
+            ranged = MONTH_RANGE_NEXT.match(text, m.end())
+            if day is None and not m.group(3) and not MONTH_ONLY_AFTER.search(before) and not listed and not ranged:
                 continue
             if day is None and not m.group(3) and m.group(1).lower() == 'may' and before.rstrip().endswith(':') and MAY_VERB.match(text, m.end()):
                 continue
@@ -1140,8 +1149,11 @@ NUM_RANGE = re.compile(r'(?<![\d/])(\d{1,2})/(\d{1,2})(?:/(20\d\d))?\s*(?:-|–|
                        r'(\d{1,2})/(\d{1,2})(?:/(20\d\d))?(?![\d/])(?!\s*(time|fte|of|days?|hours?|weeks?)\b)')  # not "1/2-3/4 time"
 # The sentence has to be about the job's own dates. Ranges about school, perks or the office aren't
 # ("enrolled for the January – May 2027 semester", "Summer Fridays (May – September)").
+# "Ability to work on-site in the Chicago office from June 1 through August 13, 2027" (Union Tank Car, two postings
+# tailored and dropped on 2026-12-09) and "Timeframe: ..." count too.
 PERIOD_CONTEXT = re.compile(r'\b(intern\w*|co-?ops?|programs?|position|term|dates?|duration|periods?|timing|sessions?|'
-                            r'cohort|assignment|placement|rotation|availab\w*|full[- ]time|employment)\b')
+                            r'cohort|assignment|placement|rotation|availab\w*|full[- ]time|employment|time ?frames?|'
+                            r'(able|ability) to work|on-?site|in-?person)\b')
 NOT_PERIOD = re.compile(r'\b(summer fridays?|holidays?|benefits?|enroll\w*|academic|classes|coursework|tuition|open house|blackout|'
                         r'postings?|remains? open|open (from|until|through))\b')  # "This posting will remain open from ..."
 # "Option 1: ...", "Timing: ...", "Summer 2027: ...": a short label, then the range
