@@ -8,6 +8,7 @@ MASTER and CANDIDATE can be .tex, .pdf, .docx, .md or .txt. --known adds other f
 the user's own (profile.json, an AutoInternship backup). --allow adds words that are fine to introduce,
 like the target company's name and the role title. --resume also checks that contact details (emails,
 phone numbers, LinkedIn and GitHub links) are unchanged; in a PDF or .docx, an address behind a link counts.
+A .tex MASTER's commented-out bullets and entry headings count as its facts too (see commented_resume).
 
 Reports, as JSON:
   new_numbers   numbers, percentages, amounts and years in CANDIDATE that appear nowhere in MASTER/known
@@ -39,6 +40,53 @@ def tex_text(src):
     src = src.replace('{', ' ').replace('}', ' ').replace('$|$', ' | ').replace('$', ' ')
     src = src.replace('--', '-').replace('``', '"').replace("''", '"')
     return src
+
+
+def balanced_group(src, start):
+    """Text inside the brace group that opens at src[start] == '{' (to the end if it never closes)."""
+    depth = 0
+    for i in range(start, len(src)):
+        if src[i] == '{' and (i == 0 or src[i - 1] != '\\'):
+            depth += 1
+        elif src[i] == '}' and src[i - 1] != '\\':
+            depth -= 1
+            if depth == 0:
+                return src[start + 1:i]
+    return src[start + 1:]
+
+
+# A tailored version may bring back a bullet the master has commented out (overleaf.md allows it). About one
+# tailoring agent in five did (76 of 378 by 2026-12-09), and these checks then called its facts new, so agents spent
+# calls proving they weren't. So commented-out resume lines count as the master's: the \resumeItem{...} bullets,
+# \item lines and entry headings inside comments, also across several commented lines. Not the notes beside them
+# ("Interview prep: ...", "TODO: ..."), which aren't resume content, and nothing in the preamble.
+COMMENTED_CMD = re.compile(r'\\(resumeItem|resumeProjectHeading|resumeSubheading|resumeSubSubheading)\s*\{|\\item\b')
+
+
+def commented_resume(src):
+    """The resume commands inside the comments of a .tex source's body, as LaTeX."""
+    if '\\begin{document}' in src:
+        src = src.split('\\begin{document}', 1)[1]
+    parts = []
+    for line in src.splitlines():
+        m = re.search(r'(?<!\\)%(.*)$', line)
+        if m:
+            parts.append(m.group(1).lstrip('%'))
+    text = '\n'.join(parts)
+    out = []
+    for m in COMMENTED_CMD.finditer(text):
+        if m.group(0) == '\\item':
+            out.append('\\item ' + text[m.end():].split('\n', 1)[0])
+            continue
+        j, chunk = m.end() - 1, m.group(0)[:-1]
+        while j < len(text) and text[j] == '{':  # the command's brace groups, one after another
+            g = balanced_group(text, j)
+            chunk += '{' + g + '}'
+            j += len(g) + 2
+            while j < len(text) and text[j] in ' \t\r\n':
+                j += 1
+        out.append(chunk)
+    return '\n'.join(out)
 
 
 def docx_text(path):
@@ -152,7 +200,10 @@ def main():
             return 1
 
     master = read(a.master)
-    known = master + '\n' + '\n'.join(read(k) for k in a.known) + '\n' + '\n'.join(a.allow)
+    # The master's commented-out bullets count as known (commented_resume); its contact details stay the visible ones.
+    hidden = tex_text(commented_resume(open(a.master, encoding='utf-8', errors='replace').read())) \
+        if a.master.lower().endswith('.tex') else ''
+    known = master + '\n' + hidden + '\n' + '\n'.join(read(k) for k in a.known) + '\n' + '\n'.join(a.allow)
     cand = read(a.candidate)
     known_flat = re.sub(r'\s+', ' ', known).lower()
     known_nums = numbers(known)
