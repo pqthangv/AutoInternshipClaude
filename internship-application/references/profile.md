@@ -17,14 +17,14 @@ Only when the folder has no profile.json:
 
 - Work authorization: `workAuthorized` (yes/no) and the country (`authCountry`).
 - Sponsorship, two questions: needed now or in the future (`needsSponsorship`), and needed for the internship itself (`needsSponsorshipForInternship`). Never work these out yourself.
-- Class standing, internship term, available dates, enrolled now, returning to school after the internship, willing to relocate, work preference.
+- Class standing, internship term, available dates, enrolled now, returning to school after the internship, willing to relocate, work preference, 18 or older (`atLeast18`).
 - Government ties: a current or former government employee or official (`governmentEmployee`); a close relative who is one (`governmentRelative`).
 - Optional, voluntary self-identification: gender, pronouns, Hispanic or Latino, race, veteran status, disability, LGBTQ+, transgender, sexual orientation. Each is an answer, "decline", or empty (the user answers on each form). Never infer these from a name, photo or anything else.
 - Optional: `writingStyle` and `extraRules` for written answers; `roleTypes`, `skipCompanies` and `skipSites` for batches.
 
 ## Values
 
-- Yes-or-no fields take `"yes"`, `"no"` or `""` (not set): `enrolled`, `returningToSchool`, `workAuthorized`, `needsSponsorship`, `needsSponsorshipForInternship`, `willingToRelocate`, `governmentEmployee`, `governmentRelative`.
+- Yes-or-no fields take `"yes"`, `"no"` or `""` (not set): `enrolled`, `returningToSchool`, `workAuthorized`, `needsSponsorship`, `needsSponsorshipForInternship`, `willingToRelocate`, `governmentEmployee`, `governmentRelative`, `atLeast18`.
 - Self-identification takes these codes, or `""` to leave it for the user:
   - `gender`: `female`, `male`, `nonbinary`, `decline`
   - `pronouns`: `she` (she/her), `he` (he/him), `they` (they/them), `decline`. For other pronouns, leave it empty.

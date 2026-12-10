@@ -1,6 +1,6 @@
 # AutoInternship
 
-A Chrome extension that fills job applications from a profile you save once, then leaves the rest to Claude. It never submits, and never overwrites what's already filled, apart from tidying work descriptions Workday copied badly from your resume.
+A Chrome extension that fills job applications from a profile you save once, then leaves the rest to Claude. It never submits, and never overwrites what's already filled, apart from tidying what Workday copied badly from your resume.
 
 - **Solid green outline**: filled from your profile.
 - **Dashed amber outline**: still empty, for you or Claude.
@@ -29,7 +29,7 @@ iCIMS shows its last step's forms (veteran, disability) in a frame. AutoInternsh
 
 Some forms (SmartRecruiters) keep their upload box inside the site's own page components, where Claude's browser tools can't reach it. AutoInternship adds a plain box below it, such as **Resume file (AutoInternship)**. A file put there goes to the form's box, and a line under it says whether the form shows it.
 
-On Workday's work experience step, it also tidies each job's description that Workday copied from your resume: it joins lines broken in the middle of a sentence, puts back the first "•", and removes another section's heading or the next job's first line copied in at the end. The panel lists what it changed. A description it can't sort out is left as it is and listed as left. It also turns your phone number into the plain digits Workday's phone box takes when Workday copied it with a "+1" and brackets, and lists a job's company box that ends with that job's location, or that sits beside an empty location box.
+On Workday's work experience step, it also tidies each job's description that Workday copied from your resume: it joins lines broken in the middle of a sentence, puts back the first "•", and removes another section's heading or the next job's first line copied in at the end. The panel lists what it changed. A description it can't sort out is left as it is and listed as left. It also turns your phone number into the plain digits Workday's phone box takes when Workday copied it with a "+1" and brackets, puts back the rest of a two-word first name Workday cut short (emptying Middle Name when that's where the rest went), and lists a job's company box that ends with that job's location, or that sits beside an empty location box.
 
 ## Use with Claude
 
@@ -37,9 +37,10 @@ The `internship-application` skill in this repo reads your answers from `profile
 
 ## What it fills
 
-Name, contact details, address, links, education, student questions (graduation, class standing, term, dates), work history, work authorization, sponsorship, relocation, government ties, salary, start date, your saved answers and your resume. That includes text boxes, dropdowns (including Greenhouse, Workday, Oracle, iCIMS, SmartRecruiters and SuccessFactors's custom ones), radio buttons (including Yes/No buttons drawn by the site) and "select all that apply" checkboxes, and questions and choices written as plain text beside their box (as on iCIMS's self-identification forms).
+Name, contact details, address, links, education, student questions (graduation, class standing, term, dates), work history, work authorization, sponsorship, whether you're 18 or older, relocation, government ties, salary, start date, your saved answers and your resume. That includes text boxes, dropdowns (including Greenhouse, Workday, Oracle, iCIMS, SmartRecruiters and SuccessFactors's custom ones), radio buttons (including Yes/No buttons drawn by the site) and "select all that apply" checkboxes, and questions and choices written as plain text beside their box (as on iCIMS's self-identification forms).
 
 - **Sponsorship** has two answers: "now or in the future" and "for the internship itself". A question only about this internship (or "now" without the future) gets the internship answer. If a question could mean either, it's filled only when both answers match. These answers come before your saved answers, and on a sponsorship question a saved answer counts only when its phrase is in the question itself, not in its examples ("e.g., H-1B, OPT", "For example, ...").
+- **Work authorization** with more than one Yes ("Yes, without restrictions" and "Yes, with restrictions") gets the one that fits the visa or permit in your work authorization details; without details it's left for you.
 - **Voluntary self-identification** (gender, pronouns, Hispanic or Latino, race, veteran, disability, LGBTQ+, transgender, sexual orientation) is filled only with the choice you pick for each, including "Decline to answer". "Not set" leaves it for you.
 - **Saved answers** teach it new questions: if the question itself (not a sentence before it) contains your phrase as whole words, it uses your answer. When several phrases fit, the longest wins.
 

@@ -2,8 +2,9 @@
    Injected into the current tab only when you click "Fill this page", press the shortcut, or
    (if you turned it on) Claude asks through the bridge (bridge.js).
    It reads your profile from chrome.storage.local, fills the fields it recognizes, never
-   overwrites anything that already has a value (except tidying work descriptions and the phone number
-   Workday copied badly from your resume, see tidyDescription and tidyPhone), and outlines fields on the page:
+   overwrites anything that already has a value (except tidying work descriptions, the phone number and a
+   cut-short first name Workday copied badly from your resume, see tidyDescription, tidyPhone and
+   tidyWorkdayName), and outlines fields on the page:
      solid green  = filled from your profile
      dashed amber = still empty, for you or Claude
    fill() also returns a report for Claude: each field it filled with the value now on the page,
@@ -169,6 +170,62 @@
   // that names a visa or permit is left ("opt in" and "opt out" aren't OPT).
   const NAMES_PERMIT = /\bopt\b(?![\s-]?(in|out)\b)|\b(optional|curricular) practical training\b|\bcpt\b|\bh-?1-?b\b|\b[fj]-?1\b|\bead\b|\bgreen card\b|\bvisas?\b/;
 
+  // A work-authorization list with more than one Yes: Trimble's "Are you legally eligible to work in the country in
+  // which this job is located?" offers "Yes, on an unrestricted and indefinite basis (regardless of extensions/
+  // renewals)", "Yes, with restrictions and/or for a fixed time period" and "No". The first Yes was picked for an F-1
+  // student, and one application went out with it (2026-11-25). So a Yes that says the right is unrestricted or
+  // permanent is only for a profile without a visa, and one that says it is restricted or temporary only for a
+  // profile with one; when the profile doesn't say which, such a list is left.
+  const AUTH_UNRESTRICTED = /\bunrestricted\b|\bwithout (any )?(restrictions?|limitations?)\b|\bno (restrictions?|limitations?)\b|\bindefinite\w*\b|\bpermanent\w*\b|\bcitizens?\b|\bgreen card\b|\b(no|without( a)?|(do not|don't) (need|require)( a)?) visa\b/;
+  const AUTH_RESTRICTED = /\brestrict(ed|ions?)\b|\btemporar\w*\b|\bfixed (time|term|period)\b|\blimited (time|period|duration)\b|\btime[- ]limited\b|\bwork permit\b|\bvisas?\b|\bead\b|\b(opt|cpt)\b|\bnot a citizen\b|\bnon-?citizen\b/;
+  const AUTH_NEEDS = /\b(require|requires|need|needs|will need)\b[^,.]{0,30}\bsponsor\w*/;
+  // 'free' (unrestricted), 'held' (restricted), 'both' (can't tell) or null (says neither, a plain "Yes").
+  // "Yes, with restrictions" doesn't match "unrestricted", and "not a citizen" is restricted, not the citizen's Yes.
+  function authKind(o) {
+    const t = norm(o.text);
+    const held = AUTH_RESTRICTED.test(t.replace(/\b(without (any )?|no )(restrictions?|limitations?)\b|\b(no|without( a)?|(do not|don't) (need|require)( a)?) visa\b/g, ' '));
+    const free = AUTH_UNRESTRICTED.test(t.replace(/\bnot a citizen\b|\bnon-?citizen\b/g, ' '));
+    return held && free ? 'both' : free ? 'free' : held ? 'held' : null;
+  }
+  // A visa or other temporary permit in workAuthDetails ("F-1 Students, Eligible for CPT"), or a future
+  // sponsorship need, means a restricted right to work; citizenship or a green card means an unrestricted one.
+  function tempStatus(p) {
+    const d = norm(p.workAuthDetails || '');
+    if (/\b(citizen|green card|permanent resident|lpr)\b/.test(d)) return false;
+    if (/\b([fjlo]-?1|h-?1-?b|h-?4|l-?2|tn|e-?3|opt|cpt|ead|visa|temporary|daca|tps)\b/.test(d) || p.needsSponsorship === 'yes') return true;
+    if (p.needsSponsorship === 'no' && p.workAuthorized === 'yes') return false;
+    return null;
+  }
+  // Visa and permit types an option or workAuthDetails names: an option naming types takes a profile with one of
+  // them ("F-1 students with CPT/OPT" for "F-1 student, eligible for CPT"; never "OPT" alone for it).
+  const AUTH_TYPES = /\b(stem opt|[fjlo]-?1|h-?1-?b|h-?4|l-?2|opt|cpt|ead|tn|e-?3|daca|tps)\b/g;
+  const authTypes = (s) => new Set((norm(s).match(AUTH_TYPES) || []).map((x) => x.replace(/-/g, '')));
+  // The option for a work-authorization Yes when the list words its Yes options by kind; null to leave it.
+  function authYes(opts, temp, details) {
+    const yes = opts.filter((o) => /^yes\b/.test(norm(o.text)));
+    if (yes.length && !yes.some(authKind)) return yes[0]; // plain Yes/No: as before
+    if (temp === true) {
+      const mine = authTypes(details);
+      const fits = (o) => { const t = authTypes(o.text); return !t.size || [...t].some((x) => mine.has(x)); };
+      const held = (yes.length ? yes : opts).filter((o) => authKind(o) === 'held' && !AUTH_NEEDS.test(norm(o.text)) && fits(o));
+      // A list without Yes options ("I am permanently authorized" | "I have an active temporary work permit" |
+      // "I require sponsorship", Copart) takes its one restricted option that fits.
+      return yes.length ? held[0] || null : held.length === 1 ? held[0] : null;
+    }
+    if (temp === false && yes.length) return yes.find((o) => authKind(o) === 'free') || yes.find((o) => !authKind(o)) || null;
+    return null;
+  }
+
+  // "Are you at least 18 years of age?", "Are you 18 years or older?", "Are you over the age of 18?", "Are you of
+  // legal age to work in the country...?": every Workday form and many others ask it, and with no answer for it the
+  // Fill button left it about 280 times in the batch reports up to 2026-12-09, for Claude to pick by hand. Not "If
+  // you are under 18 years of age, do you have a work permit?", nor "18 months".
+  const AGE_18 = /\b(at least|over|older than|above) (the age of )?(18|eighteen)\b(?!\s*(months?|weeks?|days?|hours?|credits?|units?|%|percent))|\b(18|eighteen)( years)?( of age| years old| yrs)? or (older|over|above)\b|\b(18|eighteen) years (of age|old)\b|\bbe (at least )?(18|eighteen)\b|\blegal (working )?age\b|\bage of (majority|18)\b/;
+  const UNDER_18 = /\bunder (the age of )?(18|eighteen)\b|\byounger than (18|eighteen)\b|\bminors?\b/;
+  function ageQuestion(label) {
+    return questionsOf(noExamples(label)).some((q) => AGE_18.test(q) && !UNDER_18.test(q));
+  }
+
   // Government ties, asked on many finance, consulting and defense applications for anti-bribery checks:
   // "Are you, or have you been, a government official or employee?", "Is a close relative a public official?".
   // Questions that only mention government for another reason (a security clearance, a government-issued ID,
@@ -258,7 +315,8 @@
     { re: /\bgraduation (date|year|month|term|semester)\b|\byear of graduation\b|\bgrad(uation)? (year|date)\b|\bexpected (grad|graduation)\b|\bwhen (do|will) you graduate\b|\bgraduating (year|class)\b|\bclass of\b/, max: 70, kinds: ['text', 'select', 'radio'], nearestDate: true, value: (p, label) => gradValue(p.expectedGraduation || edu0(p).end, label) },
 
     // Student and internship questions
-    { re: /\b(class|academic|student) (standing|level|year)\b|\b(current )?year (in|of) (school|study|college|university|program)\b|\bclassification\b|\bcurrent (school |academic )?year\b|\bschool year\b/, max: 80, kinds: YESNO_KINDS, value: (p) => p.classStanding },
+    // "What year are you currently in school?" (28 Workday reports to 2026-12-09) too.
+    { re: /\b(class|academic|student) (standing|level|year)\b|\b(current )?year (in|of) (school|study|college|university|program)\b|\bclassification\b|\bcurrent (school |academic )?year\b|\bschool year\b|\bwhat year are you (currently )?(in|at)\b/, max: 80, kinds: YESNO_KINDS, value: (p) => p.classStanding },
     { re: /\b(are you|currently) (currently )?(enrolled|a (full[- ]time |part[- ]time )?student)\b|\benrolled (in|at)\b/, max: 250, yesno: true, kinds: YESNO_KINDS, value: (p) => yn(p.enrolled) },
     { re: /\breturn(ing)? to (school|your studies|university|college|campus)\b|\bcontinu(e|ing) (your |with your )?(education|studies|degree)\b/, max: 250, yesno: true, kinds: YESNO_KINDS, value: (p) => yn(p.returningToSchool) },
     { re: /\b(relevant )?course ?work\b|\brelevant (courses|classes)\b|\bcourses (you'?ve|you have) (taken|completed)\b/, max: 120, kinds: ['text', 'textarea'], value: (p) => p.relevantCoursework },
@@ -267,7 +325,8 @@
 
     { re: /\byears of (\w+ )?experience\b|\bhow many years\b/, max: 70, not: /\b(with|using|in)\b/, value: (p) => p.yearsExperience },
     { re: /\bsponsor\w*/, max: 250, yesno: true, countryCheck: true, kinds: YESNO_KINDS, clean: sponsorText, only: isSponsorQuestion, value: sponsorQuestion },
-    { re: /\b(authori[sz]ed|eligible|permitted|entitled|legally able|allowed) to work\b|\bwork authori[sz]ation\b|\bright to work\b/, max: 250, not: /\bsponsor\w*/, yesno: true, countryCheck: true, kinds: YESNO_KINDS, value: (p, label) => (NAMES_PERMIT.test(noExamples(label)) ? null : yn(p.workAuthorized)) },
+    { re: /\b(authori[sz]ed|eligible|permitted|entitled|legally able|allowed) to work\b|\bwork authori[sz]ation\b|\bright to work\b/, max: 250, not: /\bsponsor\w*/, yesno: true, countryCheck: true, auth: true, kinds: YESNO_KINDS, value: (p, label) => (NAMES_PERMIT.test(noExamples(label)) ? null : yn(p.workAuthorized)) },
+    { re: AGE_18, max: 300, yesno: true, kinds: YESNO_KINDS, only: ageQuestion, value: (p) => yn(p.atLeast18) },
     { re: GOVERNMENT, max: 300, not: GOVERNMENT_NOT, yesno: true, kinds: YESNO_KINDS, value: governmentAnswer },
     // A text box gets Yes only for "will you relocate?": Oracle forms also have "Length of Willing to Relocate"
     // and "Relocation Reason" boxes, which got "Yes" typed into them. Lists and radio buttons offer Yes/No
@@ -287,8 +346,11 @@
     .split('|').map((s) => s.split(':')));
   const STATE_BY_NAME = Object.fromEntries(Object.entries(STATES).map(([a, n]) => [n.toLowerCase(), a]));
 
+  // No "america" for the United States: it starts "American Samoa", which then scored as a match. On iCIMS's
+  // country lists, whose first page (Afghanistan to about Bolivia) has no United States, American Samoa was picked
+  // on 7 fills between 2026-11-23 and 12-09 (Claude changed it back each time).
   const COUNTRY_GROUPS = [
-    ['united states', 'united states of america', 'usa', 'us', 'u.s.', 'u.s.a.', 'america'],
+    ['united states', 'united states of america', 'usa', 'us', 'u.s.', 'u.s.a.'],
     ['united kingdom', 'uk', 'u.k.', 'great britain', 'britain', 'england'],
     ['united arab emirates', 'uae'],
     ['south korea', 'korea, republic of', 'republic of korea', 'korea'],
@@ -565,6 +627,7 @@
     if (res.pick) return res.pick(options.filter((o) => !/^no selection$/i.test(String(o.text).trim()))); // self-identification answers bring their own matching
     const opts = options.filter((o) => !isPlaceholderOpt(o.text, o.val));
     if (res.yesno) {
+      if (res.yesno === 'yes' && res.rule && res.rule.auth) return authYes(opts, res.temp, res.details);
       const want = res.yesno === 'yes' ? /^yes\b/ : /^no\b/;
       return opts.find((o) => want.test(norm(o.text))) || null;
     }
@@ -706,7 +769,9 @@
       }
       if (v == null || String(v).trim() === '') return null; // recognized, but your profile has no answer
       if (rule.countryCheck && !countryOk(label, p)) return null; // asks about a different country: leave it
-      return { value: String(v).trim(), yesno: rule.yesno ? yn(String(v)) : null, rule };
+      const res = { value: String(v).trim(), yesno: rule.yesno ? yn(String(v)) : null, rule };
+      if (rule.auth) { res.temp = tempStatus(p); res.details = p.workAuthDetails || ''; } // which Yes (authYes)
+      return res;
     }
     return null;
   }
@@ -814,7 +879,14 @@
         // the comma, and Workday writes "just not". It was picked for non-veterans whenever it came first.
         // Assurant's Workday list also has "I am not a protected veteran (I served in the military but do not
         // fall into ...)" beside "I am not a Veteran (I did not serve ...)", and the first was picked.
-        if (p.veteranStatus === 'no') return [has(/^no\b/, DECLINE), has(/\bnot a (protected )?veteran\b/, /\b(identify as|am|i'm) a veteran\b|\bi (have )?served\b/, DECLINE)];
+        // On 2026-12-09 two more: Danaher's "Veteran but Not a Protected Veteran" and 7-Eleven's "I am not a Veteran,
+        // but am a Military Spouse." So an option that starts with "Veteran" or names a spouse or dependent is out
+        // too, and a plain "not a veteran" comes before "not a protected veteran" (both true for a non-veteran).
+        if (p.veteranStatus === 'no') {
+          const VET = /\b(identify as|am|i'm) a veteran\b|\bi (have )?served\b|^(i am )?(a )?veterans?\b(?!\s*status)|\bspouses?\b|\bdependents?\b|\bfamily members?\b|\bwidow\w*/;
+          return [has(/^no\b/, DECLINE, /\bspouses?\b|\bdependents?\b|\bfamily members?\b/), has(/\bnot a (u\.?s\.? )?veteran\b|\bdid not serve\b|\bhave not served\b|\bnever served\b/, VET, DECLINE),
+            has(/\bnot a protected veteran\b/, VET, DECLINE)];
+        }
         if (p.veteranStatus === 'protected') return [has(/^yes\b/, DECLINE), has(/\bidentify as (one or more|a protected)\b|\bprotected veteran\b/, /\bnot\b/, DECLINE)];
         return [];
       case 'disability':
@@ -1109,6 +1181,41 @@
     return true;
   }
 
+  // Workday's "Autofill with Resume" keeps only the first word of a two-word first name ("Mei" for "Mei Ling")
+  // and sometimes puts the rest in Middle Name. Claude retyped it on almost every Workday form (358 forms to
+  // 2026-12-09, from the report's Check line). So when First Name holds the start of the profile's first name,
+  // whole words only, it gets the whole first name, and a Middle Name holding exactly the rest is emptied.
+  // Anything else in these boxes (another name, a real middle name) is left as it was. Returns the boxes changed.
+  const WORKDAY_FIRST = 'input[id$="legalName--firstName"]';
+  const WORKDAY_MIDDLE = 'input[id$="legalName--middleName"]';
+  function tidyWorkdayName(p, stats) {
+    const done = new Set();
+    const want = String(p.firstName || '').trim().replace(/\s+/g, ' ');
+    const first = document.querySelector(WORKDAY_FIRST);
+    if (!want || !first || !isVisible(first) || first.readOnly) return done;
+    const was = String(first.value || '').trim().replace(/\s+/g, ' ');
+    const words = want.split(' ');
+    const n = was ? was.split(' ').length : 0;
+    if (!n || n >= words.length || fold(words.slice(0, n).join(' ')) !== fold(was)) return done;
+    const rest = words.slice(n).join(' ');
+    setValue(first, want);
+    if (String(first.value).trim() !== want) return done; // the box kept its value: reported as Already filled
+    mark(first, 'filled');
+    stats.tidied.push({ label: tidy(rawLabel(first)), was, now: want });
+    done.add(first);
+    const middle = document.querySelector(WORKDAY_MIDDLE);
+    const mid = middle ? String(middle.value || '').trim() : '';
+    if (mid && fold(mid) === fold(rest)) {
+      setValue(middle, '');
+      if (!String(middle.value).trim()) {
+        mark(middle, 'filled');
+        stats.tidied.push({ label: tidy(rawLabel(middle)), was: mid, now: '' });
+        done.add(middle);
+      }
+    }
+    return done;
+  }
+
   // Workday's parse sometimes runs a job's location into its Company box ("Northwind Labs Seattle", with
   // "Seattle" in that entry's Location box): 9 forms in the same batches, each noticed only on the
   // review page. Left for Claude with the likely name rather than cut here, since a company's own name can end
@@ -1193,7 +1300,8 @@
   //                                                             note says why when the kind doesn't
   //   stats.tidied:    [{ label, removed, joined }]             a work description the site copied badly
   //                                                             from the resume, tidied (see tidyDescription)
-  //                    [{ label, was, now }]                   Workday's phone box, digits only (tidyPhone)
+  //                    [{ label, was, now }]                   Workday's phone box, digits only (tidyPhone), or
+  //                                                             its first and middle name boxes (tidyWorkdayName)
   //
   // profile is set when a name box holds something other than your profile's name. Sites' resume parsers
   // often split a two-word first name ("Mei Ling Chen" → first "Mei", last "Ling Chen"), and the fill never
@@ -1482,12 +1590,31 @@
     // asks the server).
     const search = icims && byId(el, `${icims.id}_icimsDropdown_ctnr`);
     const searchBox = search && search.querySelector('input.dropdown-search:not(.dropdown-invisible)');
+    // iCIMS and SuccessFactors show only part of a long list until you type (iCIMS 25 at a time, SuccessFactors
+    // 100 of about 250 countries), so there a near match on the first page ("United States Minor Outlying
+    // Islands") doesn't stop the search for the exact one; it stays the answer only if the search finds nothing.
+    const paged = searchBox || sfList(el);
+    const wants = !res.pick && !res.yesno ? variants(res.value, !res.rule || res.rule.degree) : null;
+    const exact = (x) => !!x && optionScore(x, wants) >= 1;
+    const near = paged && pick && wants && !exact(pick) ? pick : null;
+    if (near) pick = null;
     if (!pick && !res.pick && !res.yesno && ((el.tagName === 'INPUT' && !el.readOnly) || searchBox)) {
       typeInto(searchBox || el, res.value);
       if (searchBox || sfList(el)) (searchBox || el).dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, cancelable: true }));
       d.typed = true;
       d.search = searchBox;
-      pick = await waitFor(() => { const o = seen(); if (o) options = o; return choose(o); }, searchBox ? 5000 : sfList(el) ? 3000 : 1500);
+      // After a near match, wait for an exact one: the first page stays on screen until the results come.
+      const take = (o) => { const x = choose(o); return near && !exact(x) ? null : x; };
+      const limit = searchBox ? 5000 : sfList(el) ? 3000 : 1500;
+      pick = await waitFor(() => { const o = seen(); if (o) options = o; return take(o); }, limit);
+      if (!pick && near) {
+        // No exact match anywhere ("Bachelor of Science" against "Bachelor's Degree"): the near option is still
+        // the answer, so search for its own words to bring it back on screen.
+        const again = norm(near.text);
+        typeInto(searchBox || el, near.text);
+        (searchBox || el).dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, cancelable: true }));
+        pick = await waitFor(() => { const o = seen(); if (o) options = o; return (o && o.find((x) => norm(x.text) === again)) || null; }, limit);
+      }
     }
 
     const list = listOf(options);
@@ -1817,9 +1944,11 @@
     // SuccessFactors lists that are locked until an earlier one is chosen ("Address State / Province" opens once
     // "Address Country" has a value): tried after the other dropdowns, if they're open by then.
     const later = [];
+    const named = tidyWorkdayName(p, stats); // Workday's cut-short first name, before the boxes are read below
 
     // First pass: plain fields are filled right away; custom dropdowns are queued for the second pass.
     for (const el of deepQuery(document, 'input, select, textarea, button[aria-haspopup="listbox"]')) {
+      if (named.has(el)) continue;
       const tag = el.tagName;
       const type = tag === 'INPUT' ? (el.getAttribute('type') || '').toLowerCase() : '';
       if (type === 'radio') { if (!el.disabled) addToGroup(groups, el); continue; }
@@ -1897,7 +2026,7 @@
         const note = companyWithLocation(el);
         if (note) { noteLeft(el, stats, entryLabel(el, raw), 'text', { note }); continue; }
       }
-      if (hasValue(el)) { // never overwrite (Workday's copied work descriptions and phone format aside, just above)
+      if (hasValue(el)) { // never overwrite (Workday's copied work descriptions, phone format and first name aside)
         notePrefilled(stats, raw, kind === 'select' ? el.options[el.selectedIndex].text : el.value, res && res.rule && res.rule.name ? res.value : null);
         continue;
       }
