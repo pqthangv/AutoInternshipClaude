@@ -745,6 +745,30 @@ def atlassian(p):
             'questions': [], 'self_id': [], 'consent': [], 'form_note': ''}
 
 
+# iCIMS lists some facts in a box above the description, which the page's job data leaves out: General Dynamics
+# Mission Systems' pages say "Required Clearance: Secret" only there, so the screen passed one that a batch then
+# applied to (2026-12-10). On 56 iCIMS pages read 2026-12-11 the box also held "Clearance: None", "Clearance: Secret
+# Preferred", "Security Access Level: ...", "Citizenship Requirement: ...". Only such lines are kept: the rest
+# (Category, Job Family, Company, IDs, dates, places) says nothing about who can apply. "Position Type: Intern (Part
+# Time)" is left out too: Lowes Foods files its internships that way, and the user applied to one whose form asked
+# for 40 hours a week; like Workday's "(Part time)" location tag, it would only make false part-time checks. The lines
+# go in a section of their own at the end, under a heading the posting text doesn't use ("Job Details" does occur),
+# so ats_check can leave them out of the keywords, and a "Preferred" heading above can't make them preferences.
+ICIMS_HEADER = re.compile(r'(?is)<dt class="iCIMS_JobHeaderField">(.*?)</dt>\s*<dd class="iCIMS_JobHeaderData">(.*?)</dd>')
+ICIMS_FACTS = re.compile(r'\b(clearance|citizen\w*|security|export)\b', re.I)
+FACTS_HEADING = 'Job page details'
+
+
+def icims_facts(body):
+    """The eligibility lines from an iCIMS job page's header box, as "- Label: value" lines."""
+    lines = []
+    for label, value in ICIMS_HEADER.findall(body):
+        label, value = (re.sub(r'\s+', ' ', html.unescape(re.sub(r'<[^>]+>', ' ', x))).strip() for x in (label, value))
+        if label and value and ICIMS_FACTS.search(label):
+            lines.append(f'- {label}: {value}')
+    return lines
+
+
 def icims(p):
     # The job page with in_iframe=1 is the posting without the company's site around it, with its JobPosting data.
     # A closed posting answers 410 Gone (Alaska Air 21281, which a batch then opened in the browser, 2026-11-22).
@@ -753,6 +777,9 @@ def icims(p):
     if not j:
         raise Failed("couldn't read this iCIMS page's job data (the posting may have closed). Open it in the browser.")
     d = from_json_ld(j, final)
+    facts = icims_facts(body)
+    if facts:
+        d['description'] = f"{d['description']}\n\n### {FACTS_HEADING}\n\n" + '\n'.join(facts)
     d['apply_url'] = icims_apply(p['host'], p['id'])
     return d
 
