@@ -78,6 +78,9 @@ def norm(s):
 
 
 def job_number(url):
+    u = re.search(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}', str(url or '').lower())
+    if u:  # Lever and Ashby name a job by its UUID, which may hold no run of 4 digits
+        return u.group(0)
     m = re.match(r'[^?#]*', str(url or ''))
     path, query = m.group(0), str(url or '')[m.end():]
     for part in (path, query):
