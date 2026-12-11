@@ -29,10 +29,11 @@ It submits only when you ask it to, and never uses LinkedIn, never types passwor
 
 ## Install (about 10 minutes)
 
-1. **Download this project.** Click the green **Code** button at the top of this page, then **Download ZIP**. Right-click the file and choose **Extract All** (on a Mac, double-click it). The next step uses its two skill folders.
-2. **Add the two skills.** Right-click the `internship-application` folder and compress it to a ZIP (Windows: **Compress to** → **ZIP File**; Mac: **Compress**). Do the same for `internship-tracker`. In Claude, open **Customize → Skills** and upload both ZIPs. If there's no upload option, turn on code execution in **Settings → Capabilities** ([help](https://support.claude.com/en/articles/12512180-use-skills-in-claude)).
-3. **Add the AutoInternship extension.** Install it from the [Chrome Web Store](https://chromewebstore.google.com/detail/autointernship/cdfkbdkmandhnmaejaknimdhepipbpin). Its profile page opens: fill it in once. See [its README](autointernship/README.md) for more.
-4. **Add Claude in Chrome.** Install it from the Chrome Web Store and sign in ([help](https://support.claude.com/en/articles/12012173-get-started-with-claude-in-chrome)). It lets Claude work in your browser and press the extension's Fill button.
+1. **Add the two skills.** Download [internship-application.zip](https://github.com/pqthangv/AutoInternshipClaude/releases/latest/download/internship-application.zip) and [internship-tracker.zip](https://github.com/pqthangv/AutoInternshipClaude/releases/latest/download/internship-tracker.zip) from the latest release. In Claude, open **Customize → Skills** and upload both ZIPs as they are. If there's no upload option, turn on code execution in **Settings → Capabilities** ([help](https://support.claude.com/en/articles/12512180-use-skills-in-claude)).
+2. **Add the AutoInternship extension.** Install it from the [Chrome Web Store](https://chromewebstore.google.com/detail/autointernship/cdfkbdkmandhnmaejaknimdhepipbpin). Its profile page opens: fill it in once. See [its README](autointernship/README.md) for more.
+3. **Add Claude in Chrome.** Install it from the Chrome Web Store and sign in ([help](https://support.claude.com/en/articles/12012173-get-started-with-claude-in-chrome)). It lets Claude work in your browser and press the extension's Fill button.
+
+**Updating:** each [release](https://github.com/pqthangv/AutoInternshipClaude/releases) says what changed (all versions: [CHANGELOG.md](CHANGELOG.md)). The extension updates itself; for the skills, download the two ZIPs again and upload them in place of the old ones.
 
 ## Start applying
 
@@ -57,7 +58,7 @@ Other requests: "Apply to 6 jobs" (leaves agreement boxes to you), "Apply to 6 j
 
 ## Using Claude Code instead
 
-The skills you uploaded to the Claude app already work in its **Code** tab. For the command line, copy both skill folders into `~/.claude/skills/`. Then install Python 3 with `pip install openpyxl pypdf`, and [Tectonic](https://tectonic-typesetting.github.io/) so Claude can build Overleaf resumes itself. Tectonic is one file: put it on your PATH and restart Claude. Without it, you compile resumes in Overleaf. Poppler (better PDF checks) is optional.
+The skills you uploaded to the Claude app already work in its **Code** tab. For the command line, unzip both skill ZIPs into `~/.claude/skills/`, so that `~/.claude/skills/internship-application/SKILL.md` and `~/.claude/skills/internship-tracker/SKILL.md` exist (on Windows, **Extract All** adds a folder of its own: pick `skills` as the destination). Then install Python 3 with `pip install openpyxl pypdf`, and [Tectonic](https://tectonic-typesetting.github.io/) so Claude can build Overleaf resumes itself. Tectonic is one file: put it on your PATH and restart Claude. Without it, you compile resumes in Overleaf. Poppler (better PDF checks) is optional.
 
 In auto mode, Claude Code's safety check can block Claude from ticking agreement boxes or entering your profile on job sites. To allow it, add an `autoMode` rule to `~/.claude/settings.json` ([how](https://code.claude.com/docs/en/auto-mode-config)). Claude can't add the rule for you: auto mode doesn't let it loosen its own permissions.
 
