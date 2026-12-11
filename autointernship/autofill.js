@@ -34,9 +34,22 @@
   // A lone checkbox like "I agree to the privacy policy" or "I certify this is accurate" is an agreement
   // made in your name, so it is always left for you to tick.
   const CONSENT = /\b(agree|consent|certify|acknowledge|attest|accept|i have read|i understand|confirm)\b/;
+  // A Yes/No question worded as your own statement ("I certify that the facts contained in this application
+  // are true...", "I agree, if hired, I will perform the duties of my position in good faith...") is an
+  // agreement for Claude to answer, not a question about you. A word in its fine print sent it to the answer
+  // for that word, which was No: "disability-related information" to the disability self-ID (Geoprobe), "avoid
+  // potential conflicts of interest" to the saved conflict-of-interest answer (7 Highmark and enGen forms).
+  // So these skip self-ID (one with a self-ID word is left whole) and take a saved answer only when it is Yes;
+  // the built-in rules still answer the rest ("I understand that upon employment, proof of legal right to
+  // work... will be required" is the work-authorization Yes).
+  const STATEMENT = /^\W*(i|we),? (hereby |have read and |fully |further |also )?(certify|agree|understand|acknowledge|attest|authori[sz]e|consent|declare|affirm|confirm|accept|warrant)\b/;
   // Fields that ask about someone else (a referrer, a manager) rather than you.
   const NOT_SELF = /\b(refer\w*|reference|emergency|manager|supervisor|recruiter|parent|guardian|spouse|company|employer|school|hiring)\b/;
   const NOT_PHONE = new RegExp(NOT_SELF.source + '|\\b(type|code|extension|ext)\\b');
+  // Name boxes for a name other than your current one: "Secondary Last Name" (SmartRecruiters, for a second
+  // surname), "Former Last Name", "Previous Last Name", "Maiden Name", "Other names used". Your own name went
+  // into them on five forms up to 2026-12-10; they stay empty for Claude, who leaves them when you have none.
+  const NOT_OWN_NAME = new RegExp(NOT_SELF.source + '|\\b(second(ary)?|former|previous|prior|maiden|other|alternate|alternative|alias)\\b');
 
   const yn = (v) => (v === 'yes' || v === 'no' ? v : null);
   const W0 = (f) => (p) => p.work && p.work[0] && p.work[0][f];
@@ -200,13 +213,23 @@
   // them ("F-1 students with CPT/OPT" for "F-1 student, eligible for CPT"; never "OPT" alone for it).
   const AUTH_TYPES = /\b(stem opt|[fjlo]-?1|h-?1-?b|h-?4|l-?2|opt|cpt|ead|tn|e-?3|daca|tps)\b/g;
   const authTypes = (s) => new Set((norm(s).match(AUTH_TYPES) || []).map((x) => x.replace(/-/g, '')));
+  // OPT, STEM OPT and CPT are different permissions under one F-1 visa. When both the option and the profile
+  // name one, they must share it: sharing "F-1" alone made a CPT student "F-1 OPT / STEM OPT" (Hypercubic,
+  // 2026-12-10; "F-1 (OPT)" on an earlier form), where "Other" was the answer.
+  const AUTH_SUBTYPES = new Set(['opt', 'stem opt', 'cpt']);
+  function authFits(optionTypes, mine) {
+    if (!optionTypes.size) return true;
+    const sub = [...optionTypes].filter((x) => AUTH_SUBTYPES.has(x));
+    if (sub.length && [...mine].some((x) => AUTH_SUBTYPES.has(x)) && !sub.some((x) => mine.has(x))) return false;
+    return [...optionTypes].some((x) => mine.has(x));
+  }
   // The option for a work-authorization Yes when the list words its Yes options by kind; null to leave it.
   function authYes(opts, temp, details) {
     const yes = opts.filter((o) => /^yes\b/.test(norm(o.text)));
     if (yes.length && !yes.some(authKind)) return yes[0]; // plain Yes/No: as before
     if (temp === true) {
       const mine = authTypes(details);
-      const fits = (o) => { const t = authTypes(o.text); return !t.size || [...t].some((x) => mine.has(x)); };
+      const fits = (o) => authFits(authTypes(o.text), mine);
       const held = (yes.length ? yes : opts).filter((o) => authKind(o) === 'held' && !AUTH_NEEDS.test(norm(o.text)) && fits(o));
       // A list without Yes options ("I am permanently authorized" | "I have an active temporary work permit" |
       // "I require sponsorship", Copart) takes its one restricted option that fits.
@@ -273,11 +296,11 @@
   // Order matters: the first rule that matches a field wins.
   // name: true marks your own name, which the report checks against what the site already put there.
   const RULES = [
-    { re: BOTH_NAMES, max: 60, not: NOT_SELF, name: true, value: bothNames },
+    { re: BOTH_NAMES, max: 60, not: NOT_OWN_NAME, name: true, value: bothNames },
     { re: /\bprefer\w* (first )?name\b|\bnick ?name\b|\bgoes by\b|\bknown as\b/, max: 60, not: NOT_SELF, name: true, value: (p) => p.preferredName || p.firstName },
-    { re: /\bfirst ?name\b|\bgiven ?name\b|\bforename\b/, ac: ['given-name'], max: 60, not: NOT_SELF, name: true, value: (p) => p.firstName },
-    { re: /\blast ?name\b|\bsurname\b|\bfamily ?name\b/, ac: ['family-name'], max: 60, not: NOT_SELF, name: true, value: (p) => p.lastName },
-    { re: /^(your |full |legal |candidate |applicant )?(full )?(legal )?name$/, ac: ['name'], max: 40, not: NOT_SELF, name: true, value: (p) => [p.firstName, p.lastName].filter(Boolean).join(' ') },
+    { re: /\bfirst ?name\b|\bgiven ?name\b|\bforename\b/, ac: ['given-name'], max: 60, not: NOT_OWN_NAME, name: true, value: (p) => p.firstName },
+    { re: /\blast ?name\b|\bsurname\b|\bfamily ?name\b/, ac: ['family-name'], max: 60, not: NOT_OWN_NAME, name: true, value: (p) => p.lastName },
+    { re: /^(your |full |legal |candidate |applicant )?(full )?(legal )?name$/, ac: ['name'], max: 40, not: NOT_OWN_NAME, name: true, value: (p) => [p.firstName, p.lastName].filter(Boolean).join(' ') },
     { re: /\be[ -]?mail\b/, ac: ['email'], type: 'email', max: 80, not: NOT_SELF, value: (p) => p.email },
     { re: /\b(phone|mobile|cell|telephone)\b/, ac: ['tel', 'tel-national'], type: 'tel', max: 60, not: NOT_PHONE, value: (p) => p.phone },
     { re: /\blinked ?in\b/, max: 100, url: true, value: (p) => p.linkedin },
@@ -749,8 +772,11 @@
     // 1. Your saved answers come first, except on a sponsorship question the profile answers (see
     //    isSponsorQuestion; there they also skip the examples) and on one about this internship only.
     const sponsorQ = isSponsorQuestion(label);
-    const saved = internshipSponsorQuestion(p, label) || (sponsorQ && profileSponsors(p, label, hints, el, kind))
+    let saved = internshipSponsorQuestion(p, label) || (sponsorQ && profileSponsors(p, label, hints, el, kind))
       ? null : savedAnswer(p, sponsorQ ? sponsorText(label) : label);
+    // On a statement in your name only a saved Yes counts (your "I acknowledge a pre-employment drug screen is
+    // required" = Yes); a No came from a word in its fine print (STATEMENT).
+    if (saved && STATEMENT.test(label) && !/^yes\b/i.test(saved.trim())) saved = null;
     if (saved) {
       const lead = saved.toLowerCase().match(/^(yes|no)\b/);
       return { value: saved, yesno: yn(saved.toLowerCase()), lead: lead && lead[1], rule: null };
@@ -780,10 +806,11 @@
   //   sensitive (ID numbers, bank details...)   → nothing, always left for you
   //   demographic                               → your self-identification answers, or nothing
   //   everything else                           → saved answers, then RULES
+  //   a statement in your name (STATEMENT)      → a saved Yes, then RULES; nothing when it is also demographic
   function answerFor(p, label, hints, el, kind, counters) {
     if (!label && !hints.length) return null;
     if (SENSITIVE.test(label)) return null;
-    if (DEMOGRAPHIC.test(label)) return selfId(p, label);
+    if (DEMOGRAPHIC.test(label)) return STATEMENT.test(label) ? null : selfId(p, label);
     return resolve(p, label, hints, el, kind, counters);
   }
 
@@ -1103,6 +1130,14 @@
       }
       if (bulleted) return left(l);
       out.push(l);
+    }
+    // The site can drop a bullet's last printed line: Workday took it for the next entry's Company (a line
+    // starting with a known company's name), and the bullet ended mid-sentence, like "...sold handmade soap at
+    // two weekend markets, through" (made up; Allstate, 2026-12-10, seen only on the review page). When the
+    // other bullets end their sentences, a last one that doesn't is left for Claude to compare with the resume.
+    const tail = out[out.length - 1];
+    if (bulleted && !finished(tail) && out.slice(0, -1).some(finished)) {
+      return { left: `ends mid-sentence ("…${tail.slice(-50)}"): the site may have dropped its last line; check it against the resume` };
     }
     const removed = lines.slice(end).join(' / ');
     if (!removed && !joined) return null;
