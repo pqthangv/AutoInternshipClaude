@@ -37,8 +37,11 @@ from check_resume import tex_text, commented_resume  # same LaTeX cleanup the fa
 
 STOP = set('a an and the of for to in on with by from at as into using via over per was were is are be this that its it '
            'my our their which who while also more than'.split())
-# A skills line ("Languages: Python, Java") is a list, not a bullet to tailor.
-LABEL_LINE = re.compile(r'^[A-Za-z][A-Za-z &/]{1,30}:\s')
+# A skills line ("Languages: Python, Java", "Frameworks & Libraries: ...") is a list, not a bullet to tailor. The
+# label is up to four capitalized words: a bullet opening with a phrase and a colon ("Built the checkout service:
+# cut page load time by 30%...", made up) is a bullet. It was dropped from the master's sources (a false no_source
+# on 74 of 188 versions in December 2026) and skipped unchecked in tailored versions.
+LABEL_LINE = re.compile(r'^(?=[^:]{1,31}:\s)[A-Z][\w+#./-]*(?:\s+(?:&|and|or|/|[A-Z][\w+#./-]*)){0,3}:\s')
 
 
 def balanced(src, start):

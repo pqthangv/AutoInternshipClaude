@@ -68,6 +68,46 @@ def norm(s):
     return re.sub(r'[^a-z0-9]+', ' ', str(s or '').lower()).strip()
 
 
+# Companies post one title more than once (two Palantir postings, T-Mobile in two cities, two Garmin jobs), and
+# `add` answered "duplicate" with the other job's row, often a Submitted one, in 17 of its 23 "duplicate" answers
+# up to 2026-12-10. So a row with the same company, role and term is the same posting unless both links name
+# different jobs. A link's job number is the last run of 4+ digits in its path (years aside), else in its
+# query: earlier numbers can be a site (Oracle's CX_1001, Intuit's 27595) or a ZIP code that every job there
+# shares. Links without one are compared by site and path (their query is tracking: Jobvite's ?nl=1), minus
+# form-page endings. A link on only one side, or none, matches as before.
+
+
+def job_number(url):
+    u = re.search(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}', str(url or '').lower())
+    if u:  # Lever and Ashby name a job by its UUID, which may hold no run of 4 digits
+        return u.group(0)
+    m = re.match(r'[^?#]*', str(url or ''))
+    path, query = m.group(0), str(url or '')[m.end():]
+    for part in (path, query):
+        nums = [d for d in re.findall(r'\d{4,}', part) if not re.fullmatch(r'(19|20)\d\d', d)]
+        if nums:
+            return nums[-1].lstrip('0') or '0'
+    return None
+
+
+def link_key(url):
+    m = re.match(r'https?://(?:www\.)?([^/?#\s]+)([^?#\s]*)', str(url or '').strip().lower())
+    if not m:
+        return str(url or '').strip().lower()
+    return m.group(1) + re.sub(r'/(application|apply(/[a-z]+)?)$', '', m.group(2).rstrip('/'))
+
+
+def same_posting(a, b):
+    if not a or not b:
+        return True
+    ja, jb = job_number(a), job_number(b)
+    if ja and jb:
+        return ja == jb
+    if ja or jb:
+        return True
+    return link_key(a) == link_key(b)
+
+
 def canonical_status(value):
     v = norm(value)
     for s in STATUSES:
@@ -122,8 +162,13 @@ def rows(ws):
 def write_row(ws, r, row, base_dir):
     for i, k in enumerate(KEYS, start=1):
         v = row.get(k, '')
-        c = ws.cell(row=r, column=i, value=v if v != '' else None)
+        # Set the value on the cell itself: ws.cell(..., value=None) leaves the old value, so `--set next_step=`
+        # never cleared a stale "Solve the reCAPTCHA" on a row marked Submitted.
+        c = ws.cell(row=r, column=i)
+        c.value = v if v != '' else None
         c.alignment = Alignment(vertical='top', wrap_text=k in ('gaps', 'notes', 'next_step', 'role'))
+        if k in ('posting_url', 'folder') and not v:
+            c.hyperlink = None  # else read_links would bring the old link back
         if k == 'posting_url' and v:
             c.hyperlink = str(v)
             c.value = 'Open posting'
@@ -287,7 +332,8 @@ def main():
             out({'ok': False, 'error': 'add needs at least company and role'}, 1)
         for r in existing:
             if norm(r['company']) == norm(data['company']) and norm(r['role']) == norm(data['role']) \
-                    and norm(r.get('term')) == norm(data.get('term', r.get('term'))):
+                    and norm(r.get('term')) == norm(data.get('term', r.get('term'))) \
+                    and same_posting(r.get('posting_url'), data.get('posting_url')):
                 if notes:
                     save(wb, path)
                 out({'ok': True, 'created': False, 'duplicate': True, 'row': clean(r), 'notes': notes})
