@@ -295,7 +295,10 @@ ASHBY_KIND = {'String': 'text', 'LongText': 'text box', 'Email': 'text', 'Phone'
 def ashby(p):
     org, jid = p['org'], p['id']
     if org.lower() not in _ashby_boards:
-        _ashby_boards[org.lower()] = get(f'https://api.ashbyhq.com/posting-api/job-board/{org}?includeCompensation=true').get('jobs', [])
+        # The board name comes unquoted from the link, and some have spaces (jobs.ashbyhq.com/Tools%20for%20Humanity/...):
+        # unquoted in the address, the request failed with InvalidURL.
+        board = urllib.parse.quote(org, safe='')
+        _ashby_boards[org.lower()] = get(f'https://api.ashbyhq.com/posting-api/job-board/{board}?includeCompensation=true').get('jobs', [])
     j = next((x for x in _ashby_boards[org.lower()] if x.get('id') == jid), None)
     if not j:
         raise Failed('not on the company\'s public job board: the posting may have closed. Open it in the browser to check.')
