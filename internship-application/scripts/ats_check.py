@@ -213,7 +213,8 @@ def shown(text_flat, term):
 
 def posting_lines(text):
     """The posting's own text. Leaves out headings, the header's "Label: value" lines, links, legal lines (EEO,
-    sponsorship, pay ranges) and the "Application questions" section, which are about the form, not the work."""
+    sponsorship, pay ranges), the "Application questions" section, which is about the form, not the work, and the
+    "Job page details" one (fetch_posting.py: clearance, citizenship...), which is about who can apply."""
     out, skip_level = [], None
     for line in text.splitlines():
         h = re.match(r'\s*(#+)\s*(.*)', line)
@@ -221,7 +222,7 @@ def posting_lines(text):
             level = len(h.group(1))
             if skip_level is not None and level <= skip_level:
                 skip_level = None
-            if skip_level is None and re.match(r'application questions', h.group(2), re.I):
+            if skip_level is None and re.match(r'application questions|job page details', h.group(2), re.I):
                 skip_level = level
             continue
         if skip_level is None and not (META_LINE.match(line) or LEGAL_LINE.search(line) or re.search(r'https?://', line)):
