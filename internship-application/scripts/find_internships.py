@@ -588,7 +588,8 @@ def posting_keys(url, company=None):
         gh = re.search(r'/jobs/(\d+)', path) or re.search(r'(?:^|&)token=(\d+)', query) or gh
     if gh:  # Greenhouse job IDs are unique across all boards, so a company page's gh_jid matches the board link
         keys.add('greenhouse:' + gh.group(1))
-    if host.endswith(('ashbyhq.com', 'lever.co')):
+    # Dover posts one job as app.dover.io/apply/job/<id>/ and jobs.dover.com/<company>/<id> (SemiAnalysis, 2026-12-11).
+    if host.endswith(('ashbyhq.com', 'lever.co', 'dover.io', 'dover.com')):
         u = re.search(UUID, path)
         if u:
             keys.add('uuid:' + u.group(0))
@@ -599,6 +600,13 @@ def posting_keys(url, company=None):
         tenant = host.split('.')[0] if 'myworkdayjobs' in host else after
         if req:  # requisition numbers repeat across companies, so the tenant is part of the key
             keys.add(f'workday:{tenant}:{req.group(1)}')
+            # A company that posts one requisition on two of its career sites adds -1, -2... to the copy: Marvell's
+            # MarvellCareers2 link ended _2605582 and its MarvellCareers copy _2605582-1, which went to a batch as a
+            # new posting (2026-12-11). Only a one- or two-digit suffix: "JR-004521" and "R26-3473" are the numbers
+            # themselves.
+            base = re.sub(r'-\d{1,2}$', '', req.group(1))
+            if base != req.group(1) and re.search(r'\d{4,}', base):
+                keys.add(f'workday:{tenant}:{base}')
     if host.endswith('amazon.jobs'):
         a = re.search(r'/jobs/(\d+)', path)
         if a:
