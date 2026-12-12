@@ -5,6 +5,7 @@ One version covers the extension and both Claude skills. Lines starting with "Ex
 ## Unreleased
 - Extension: picks the plain race option (such as "Asian") instead of a subgroup you didn't choose.
 - Catches reposted jobs you already applied to, and a few more start-date, part-time and work-authorization rules.
+- Asks fewer questions your profile already answers, and confirms iCIMS submissions on the job's page.
 
 ## 1.1.17 - 2026-12-11
 - Releases on GitHub, with the skills as ready-to-upload zips.
