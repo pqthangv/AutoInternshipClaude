@@ -832,6 +832,16 @@
     'two-or-more': /\btwo or more\b|\b2 or more\b|\bmulti-?racial\b|\bmore than one\b|\bmixed\b/,
   };
   const ANY_RACE = new RegExp(Object.values(RACES).map((r) => r.source).join('|'));
+  // Options that name a subgroup of a race rather than the race. The profile names only the race, so picking a
+  // subgroup is a guess: Cisco's Workday list has "Asian (United States of America)" after "Asian: Bruneian
+  // (United States of America)", "Asian: Cambodian ..." and so on, and the first was picked (norm() turns the
+  // colon into a space). Also "Asian Indian", "Southeast Asian", "East Asian", "Any other Asian background".
+  // Tested on the text outside parentheses: "Asian (Indian, Pakistani, ... or any other Asian background)" is the
+  // race itself. With no plain option, the question is left.
+  const RACE_SUBGROUP = {
+    asian: /\basian (?!or\b|and\b|american\b)[a-z]|\b(any other|other|east|south|southeast|south east|central|west) asian\b/,
+  };
+  const outsideParens = (t) => t.replace(/\([^)]*(\)|$)/g, ' ');
   const GENDERS = {
     female: has(/\b(female|woman|women)\b/, /\btrans/, DECLINE),
     male: has(/\b(male|man|men)\b/, /\btrans/, DECLINE),
@@ -891,7 +901,11 @@
         const race = RACES[p.race];
         // A single race never matches "Two or more races", and "White (Not Hispanic or Latino)" is only
         // picked if you answered No to Hispanic or Latino.
-        if (race) out.push(has(race, DECLINE, p.race === 'two-or-more' ? null : RACES['two-or-more'], p.hispanicLatino === 'no' ? null : NOT_HISPANIC));
+        if (race) {
+          const fits = has(race, DECLINE, p.race === 'two-or-more' ? null : RACES['two-or-more'], p.hispanicLatino === 'no' ? null : NOT_HISPANIC);
+          const sub = RACE_SUBGROUP[p.race];
+          out.push((t) => fits(t) && !(sub && sub.test(outsideParens(t))));
+        }
         // An "Ethnicity" list with only Hispanic / Not Hispanic. Options that name a race don't count: Oracle's
         // "Select the races you identify with" ends every race with "(Not Hispanic or Latino)", and this used to
         // tick all of them.

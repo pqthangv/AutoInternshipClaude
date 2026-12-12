@@ -3,8 +3,7 @@
 One version covers the extension and both Claude skills. Lines starting with "Extension:" are about the extension; the rest are about the skills. The Chrome Web Store gets a new extension only when it changed, so store versions can skip. Downloads: [releases](https://github.com/pqthangv/AutoInternshipClaude/releases).
 
 ## Unreleased
-
-Nothing yet.
+- Extension: picks the plain race option (such as "Asian") instead of a subgroup you didn't choose.
 
 ## 1.1.17 - 2026-12-11
 - Releases on GitHub, with the skills as ready-to-upload zips.
