@@ -961,7 +961,10 @@ PERMANENT_AUTH = re.compile(r'\bpermanent\b[^.]{0,30}\b(work|employment)\s+autho
                             # Docusign: "authorized to work in the United States on a full-time, permanent basis without the
                             # need for current or future sponsorship" (two postings tailored and dropped, 2026-12-09);
                             # Takeda: "authorized to work in the U.S. on a permanent basis without requiring sponsorship"
-                            r'|\bauthori[sz](ed|ation) to work\b[^.]{0,60}\bon an? (full[- ]time,? )?permanent basis\b')
+                            r'|\bauthori[sz](ed|ation) to work\b[^.]{0,60}\bon an? (full[- ]time,? )?(permanent|unlimited) basis\b'
+                            # GE Vernova: "Must have the ability to work in the United States for an unlimited amount of
+                            # time without sponsorship" (tailored and dropped, 2026-12-11)
+                            r'|\bwork\b[^.]{0,40}\bfor an unlimited (amount of time|period( of time)?|time)\b')
 PREFERRED_HEAD = re.compile(r'\b(prefer\w*|nice to have|bonus|pluses|desired|ideal\w*)\b', re.I)
 HEADING_WORDS = re.compile(r'\b(qualifications?|requirements?|skills|about|what you|who you|you will|you\'ll|we\'re looking|we are looking|'
                            r'responsibilit\w*|benefits|nice to have|bonus|preferred|minimum|basic|required|desired|eligibility|education)\b', re.I)
@@ -1175,8 +1178,9 @@ WEEKDAY = r'(?:(?:mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?\.
 DAY_YEAR = r'(?:\s+(\d{1,2})(?:st|nd|rd|th)?\b)?(?:,?\s+(20\d\d))?'
 NAMED_RANGE = re.compile(rf'\b(between\s+)?{WEEKDAY}{MONTH_NAME}\.?{DAY_YEAR},?\s*(-|–|—|\bto\b|\bthrough\b|\bthru\b|\buntil\b|\band\b)\s*'
                          rf'(?:(?:early|mid|late)\s*-?\s*)?{WEEKDAY}{MONTH_NAME}\.?{DAY_YEAR}')
-NUM_RANGE = re.compile(r'(?<![\d/])(\d{1,2})/(\d{1,2})(?:/(20\d\d))?\s*(?:-|–|—|\bto\b|\bthrough\b|\buntil\b)\s*'
-                       r'(\d{1,2})/(\d{1,2})(?:/(20\d\d))?(?![\d/])(?!\s*(time|fte|of|days?|hours?|weeks?)\b)')  # not "1/2-3/4 time"
+# Years have four digits or two: "(weeks of 6/7/27-8/16/27)" (Tactile Medical, 2026-12-11, tailored and dropped).
+NUM_RANGE = re.compile(r'(?<![\d/])(\d{1,2})/(\d{1,2})(?:/((?:20)?\d\d))?\s*(?:-|–|—|\bto\b|\bthrough\b|\buntil\b)\s*'
+                       r'(\d{1,2})/(\d{1,2})(?:/((?:20)?\d\d))?(?![\d/])(?!\s*(time|fte|of|days?|hours?|weeks?)\b)')  # not "1/2-3/4 time"
 # The sentence has to be about the job's own dates. Ranges about school, perks or the office aren't
 # ("enrolled for the January – May 2027 semester", "Summer Fridays (May – September)").
 # "Ability to work on-site in the Chicago office from June 1 through August 13, 2027" (Union Tank Car, two postings
@@ -1231,8 +1235,9 @@ def work_periods(low, st, several_terms=True, context=False):
         found.append((m.start(), m.end(), period_dates(m1, d1, m.group(4), m2, d2, m.group(8), year)))
     for m in NUM_RANGE.finditer(low):
         a, b = (int(m.group(1)), int(m.group(2))), (int(m.group(4)), int(m.group(5)))
+        y1, y2 = (('20' + y if y and len(y) == 2 else y) for y in (m.group(3), m.group(6)))
         if 1 <= a[0] <= 12 and 1 <= b[0] <= 12:
-            found.append((m.start(), m.end(), period_dates(a[0], a[1], m.group(3), b[0], b[1], m.group(6), year)))
+            found.append((m.start(), m.end(), period_dates(a[0], a[1], y1, b[0], b[1], y2, year)))
     # A range that has already begun isn't the job's coming dates ("Posting Period: 10/20/2026 - 01/15/2027").
     today = dt.date.today()
     found = [(s, e, p) for s, e, p in found
@@ -1384,6 +1389,15 @@ def screen(p, st):
     summer = summer_only(st)
     if summer and (YEAR_ROUND.search(title) or PART_TIME.search(title)):  # "Intern - Year Round", "Part-Time Student"
         hits.append(('check', 'part-time or year-round', p['role']))
+    # A site's "Part time" label (Workday's "(Part time)" after the location) on a posting that names no summer term
+    # rules out a summer-only user (SKILL.md step 2): Trimble ×2 and a UNR student job were tailored and dropped on
+    # 2026-12-11. Many summer internships carry the label, so one that names the summer or its months passes, and
+    # the rest are a check, not a skip: some labeled postings that name no term are summer internships (Summit
+    # Consulting, UMB Bank).
+    loc = str(p.get('location') or '')
+    if summer and re.search(r'\(part[- ]time\)', loc, re.I) and not re.search(
+            r'\b(summer|june|july|august)\b', f"{title} {p['description'] or ''}".lower()):
+        hits.append(('check', 'part-time or year-round', f'Location: {loc}; the posting names no summer term'))
     # Whether the posting names the user's term anywhere; if not, a line about another term is about this one.
     several = bool(st.get('season')) and bool(re.search(rf"\b{st['season']}\b", f"{title} {p['description'] or ''}".lower()))
     # A start date set only in the form: "Can you commit to attending the full ... Program, starting on June 7, 2027
