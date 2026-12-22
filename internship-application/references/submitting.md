@@ -46,7 +46,7 @@ Per application: fill as in Fill all, write application-record.md and log the ro
 
 On the last page before Submit (Workday's review page, iCIMS's final form), all of these must hold:
 
-1. Every required field is filled, and the page shows no error or warning.
+1. Every required field is filled, and the page shows no error or warning. A required middle name holding the single space the record names passes (filling.md, "How to answer").
 2. The attached resume is this job's tailored PDF (its file name shows on the page; on iCIMS, whose final form doesn't show it, application-record.md shows it was attached or replaced on Candidate Profile in this application, not kept from an earlier one; on SuccessFactors, which may show only "File is uploaded successfully", the record shows you attached it on this page), and an attached or pasted cover letter is this job's (its file name or text names this company). On a final page that lists no attachments (Jobvite), both pass when application-record.md shows you attached them on an earlier step of this application and saw their file names there.
 3. Each written answer on the page is the one drafted for this posting, and the user saw it at the checkpoint or in the hand-off (unless they said auto).
 4. Nothing required is open: nothing on the extension's Left list, no unanswered question, no box left because it charges money.
@@ -58,7 +58,7 @@ If any check fails, don't submit. Stop as in Fill all, and put the failed check 
 
 ### Submitting
 
-1. `find` Submit and **Close AutoInternship report** in one call; when the close button is there, click it first (the report panel can cover Submit). Then click Submit once.
+1. `find` Submit and **Close AutoInternship report** in one call; when the close button is there, click it first (the report panel can cover Submit). Then click Submit once. On UKG, press End and take a screenshot when `find` misses Submit: it's the last button on the page. If UKG then asks whether to save the new documents to the profile, click **No**.
 2. Wait for the confirmation (a thank-you page or a message that the application was received). On an iCIMS form opened on its own page, wait until the page changes (a short wait, then `find`), then open the job's page in the same tab: its step page's address (application-record.md's `Step page:` line; in a batch, the filling reply's) cut after `/jobs/<id>/`, plus `job?mobile=true&needsRedirect=false`. Look for "You are currently submitted to this job" or another confirmation there. A "Site message:" line at the top of the page (filling.md, "Site message boxes") counts only when it says the application was received or submitted. If the tab stops answering after the click, a site's message box is open: ask the user to click OK there, then look for the confirmation. If a CAPTCHA appears, hand it over: the user solves it, clicks Submit and tells you.
 3. If no confirmation appears or the page shows an error, never click again (it can send the application twice). Log `Needs you` with next step "check whether it went through", and say so in the report.
 4. Once confirmed, set the record's status line to `Submitted by Claude, <YYYY-MM-DD HH:MM>. Confirmation: <the page's message or number>` and run `python scripts/tracker.py update "<folder>/tracker.xlsx" --id <id> --set status=Submitted --set next_step=` (the empty next_step clears a step left from before, like "Solve the reCAPTCHA"). Never `--set notes` here: it replaces the notes already there.

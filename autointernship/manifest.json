@@ -31,7 +31,10 @@
     "https://*.eightfold.ai/*",
     "https://ats.rippling.com/*",
     "https://*.avature.net/*",
-    "https://*.paycomonline.net/*"
+    "https://*.paycomonline.net/*",
+    "https://recruiting.ultipro.com/*",
+    "https://recruiting2.ultipro.com/*",
+    "https://*.rec.pro.ukg.net/*"
   ],
   "background": { "service_worker": "background.js" },
   "content_scripts": [
@@ -69,7 +72,10 @@
         "https://*.eightfold.ai/careers*",
         "https://ats.rippling.com/*/jobs/*",
         "https://*.avature.net/*",
-        "https://*.paycomonline.net/v4/ats/*"
+        "https://*.paycomonline.net/v4/ats/*",
+        "https://recruiting.ultipro.com/*/JobBoard/*",
+        "https://recruiting2.ultipro.com/*/JobBoard/*",
+        "https://*.rec.pro.ukg.net/*/JobBoard/*"
       ],
       "js": ["bridge.js"],
       "all_frames": true,

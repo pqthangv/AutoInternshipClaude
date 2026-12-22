@@ -10,7 +10,9 @@
      profile needs sponsorship later (needsSponsorship: yes) but not for the internship itself
      (needsSponsorshipForInternship: no), and is authorized to work now. A saved answer about sponsorship never beats
      those fields; examples in brackets ("e.g., H-1B") don't change the question; a question that names one permit
-     (OPT) is left; a statement to tick ("I certify that I am authorized...") is never ticked by the fill. -->
+     (OPT) is left; a statement to tick ("I certify that I am authorized...") is never ticked by the fill. Working
+     "without restrictions" or "on an unrestricted basis" is No on a student visa, ahead of a saved Yes to "authorized to
+     work", while "with or without restrictions" and a note beside the question leave the usual Yes. -->
 <h1>Contoso: Work eligibility</h1>
 <form>
   <fieldset><legend>Will you now or in the future require sponsorship for employment visa status (e.g., H-1B)?</legend>
@@ -23,6 +25,18 @@
     <select id="opt"><option value="">Select...</option><option>Yes</option><option>No</option></select></div>
   <div class="row"><label for="other-country">Are you legally authorized to work in Canada?</label>
     <select id="other-country"><option value="">Select...</option><option>Yes</option><option>No</option></select></div>
+  <fieldset><legend>Are you legally authorized to work in the United States without restrictions?</legend>
+    <label><input type="radio" name="no-restrictions" value="Yes"> Yes</label><label><input type="radio" name="no-restrictions" value="No"> No</label></fieldset>
+  <div class="row"><label for="unrestricted-basis">Are you eligible to work in the U.S. on an unrestricted basis?</label>
+    <select id="unrestricted-basis"><option value="">Select...</option><option>Yes</option><option>No</option></select></div>
+  <div class="row"><label for="permanently">Are you authorized to work permanently in the United States?</label>
+    <select id="permanently"><option value="">Select...</option><option>Yes</option><option>No</option></select></div>
+  <div class="row"><label for="restriction-or-sponsorship">Can you work in the United States without restriction or visa sponsorship?</label>
+    <select id="restriction-or-sponsorship"><option value="">Select...</option><option>Yes</option><option>No</option></select></div>
+  <div class="row"><label for="with-or-without">Are you authorized to work in the United States, with or without restrictions?</label>
+    <select id="with-or-without"><option value="">Select...</option><option>Yes</option><option>No</option></select></div>
+  <div class="row"><label for="relocate-permanently">Are you authorized to work in the United States and able to move there permanently?</label>
+    <select id="relocate-permanently"><option value="">Select...</option><option>Yes</option><option>No</option></select></div>
   <div class="row"><label class="inline"><input type="checkbox" id="certify"> I certify that I am authorized to work in the United States.</label></div>
 </form>
 
@@ -31,6 +45,7 @@
   "profile": {
     "savedAnswers": [
       { "match": "sponsorship", "answer": "No" },
+      { "match": "authorized to work in the united states", "answer": "Yes" },
       { "match": "how did you hear", "answer": "Job Board" }
     ]
   },
@@ -40,6 +55,12 @@
     "#authorized": "Yes",
     "#opt": "Select...",
     "#other-country": "Select...",
+    "radio:no-restrictions": "No",
+    "#unrestricted-basis": "No",
+    "#permanently": "No",
+    "#restriction-or-sponsorship": "No",
+    "#with-or-without": "Yes",
+    "#relocate-permanently": "Yes",
     "checked:#certify": false
   },
   "left": ["Are you currently authorized to work under OPT?", "Are you legally authorized to work in Canada?"]

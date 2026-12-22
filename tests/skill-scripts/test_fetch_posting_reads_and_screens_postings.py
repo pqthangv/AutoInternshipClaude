@@ -154,7 +154,24 @@ ORACLE_DATA = f'{ORACLE}/hcmRestApi/resources/latest/recruitingCEJobRequisitionD
 ORACLE_SITE = (f'{ORACLE}/hcmUI/CandidateExperience/en/sites/CX_1/', 200, '<title>Northwind Labs Careers</title>', None)
 
 
-class FindsWhereTheFormIs(unittest.TestCase):
+UKG_BOARD = 'https://recruiting2.ultipro.com/NOR1000NORTH/JobBoard/11111111-2222-3333-4444-555555555555'
+UKG_JOB = f'{UKG_BOARD}/OpportunityDetail?opportunityId=66666666-7777-8888-9999-000000000000'
+UKG_GONE = '<html><body><h3 data-automation="opportunity-internal-only-message"></h3></body></html>'
+
+
+def ukg_page(board='Northwind Labs Opportunities ', **extra):
+    """A made-up UKG posting page: the posting as JSON inside the page's own script."""
+    j = {'Title': 'Software Engineering Intern', 'Description': '<p>Build data tools.</p><ul><li>Python</li></ul>',
+         'PostedDate': '2026-11-02T18:12:47.218Z', 'OpportunityIsClosed': False, 'PayRangeVisible': False,
+         'PayRange': {'PayRangeMinimum': '20.00', 'PayRangeMaximum': '23.00'}, 'PayRangeCurrencyCode': 'USD',
+         'Locations': [{'LocalizedName': None, 'LocalizedDescription': 'Main office', 'Address': {'City': 'Springfield', 'State': {'Code': 'IL'}}},
+                       {'LocalizedName': 'Remote', 'Address': {'City': None, 'State': None}}]}
+    j.update(extra)
+    return (f'<html><body><script>var params = {{"jobBoardName":{json.dumps(board)}}};'
+            f'var opportunity = new US.Opportunity.CandidateOpportunityDetail({json.dumps(j)});</script></body></html>')
+
+
+class FakesSites(unittest.TestCase):
     def setUp(self):
         fp._oracle_sites.clear()
         p = mock.patch.object(fp, 'GAP_SECONDS', 0)  # no wait between requests to one site
@@ -168,6 +185,49 @@ class FindsWhereTheFormIs(unittest.TestCase):
         self.addCleanup(p.stop)
         self.addCleanup(lambda: [e.close() for e in fake.errors])
 
+
+class ReadsUkgPostings(FakesSites):
+    def read(self, body, **kw):
+        self.sites((UKG_JOB, 200, body, None))
+        with tempfile.TemporaryDirectory() as out:
+            return fp.fetch_item(1, UKG_JOB, out, None, None, set(), **kw)
+
+    def test_reads_the_posting_and_where_to_apply(self):
+        item, p = self.read(ukg_page())
+        self.assertEqual((p['company'], p['role'], p['location'], p['posted']),
+                         ('Northwind Labs', 'Software Engineering Intern', 'Springfield, IL; Remote', '2026-11-02'))
+        self.assertIn('- Python', p['description'])
+        self.assertEqual(item['apply_url'], UKG_JOB.replace('OpportunityDetail', 'OpportunityApply'))
+        self.assertEqual(item['cover_letter'], 'optional')
+
+    def test_gives_the_pay_only_when_the_site_shows_it(self):
+        self.assertEqual(self.read(ukg_page())[1]['pay'], '')
+        self.assertEqual(self.read(ukg_page(PayRangeVisible=True))[1]['pay'], '$20 to $23 per hour')
+
+    def test_an_unavailable_posting_is_closed(self):
+        for body in (UKG_GONE, ukg_page(OpportunityIsClosed=True)):
+            self.assertIs(self.read(body)[0].get('closed'), True)
+
+    def test_a_page_it_cannot_read_goes_to_the_browser(self):
+        item, _ = self.read('<html><body>Something new</body></html>')
+        self.assertIs(item['ok'], False)
+        self.assertNotIn('closed', item)
+
+    def test_a_job_board_name_that_names_no_company_gives_way_to_the_queues_name(self):
+        for board in ('Career Opportunities', 'Current Openings', 'Job Listings', 'External Job Board'):
+            self.assertEqual(self.read(ukg_page(board))[1]['company'], 'UKG employer', board)
+        self.assertEqual(self.read(ukg_page('Career Opportunities'), note_company='Fabrikam')[1]['company'], 'Fabrikam')
+        self.assertEqual(self.read(ukg_page('Contoso, L.P.'), note_company='Fabrikam')[1]['company'], 'Contoso')
+
+    def test_reads_the_ids_from_ukg_links(self):
+        for host in ('recruiting.ultipro.com', 'northwind.rec.pro.ukg.net'):
+            site, ids = fp.parse(UKG_JOB.replace('recruiting2.ultipro.com', host).replace('OpportunityDetail', 'OpportunityApply') + '&source=list')
+            self.assertEqual(site, 'ukg')
+            self.assertEqual(ids['url'], UKG_JOB.replace('recruiting2.ultipro.com', host))
+        self.assertEqual(fp.parse(UKG_BOARD), ('ukg', None))
+
+
+class FindsWhereTheFormIs(FakesSites):
     def test_reads_the_id_from_eightfold_links(self):
         for url in (EIGHTFOLD_JOB, f'{EIGHTFOLD}/careers?pid=1234567&domain=northwind.example.com',
                     f'{EIGHTFOLD}/careers/apply?pid=1234567'):
