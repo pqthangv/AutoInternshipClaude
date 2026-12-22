@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>UKG application form</title>
+<link rel="stylesheet" href="test-page.css">
+</head>
+<body>
+<!-- Tests: UKG's (UltiPro's) one-page form. State shows only once Country is chosen and the
+     site has sent the states, and Race only after Ethnic Origin is answered No. A list on show with nothing in it yet
+     (Mailing State) waits the same way. "When can you start?" is a <ukg-date-input-text> element that opens on today's
+     date (December 31 here): its three boxes are read together, and a day the month doesn't have rolls into the next
+     month, as in UKG's own. "I decline to say" is a checkbox beside each list, ticked only when that's the profile's
+     answer: here race and veteran status are declined, and Ethnic Origin still gets its No. "Job Board" takes any board the list names, and without one the company's website, never a referral. A job's Location is never the home address.
+     The profile is a citizen's, so "without restrictions" is Yes (sponsorship-and-work-authorization.html has the No). -->
+<h1>Apply for Software Engineering Intern</h1>
+<h2>Contact Information</h2>
+<div class="row"><label for="Phone">Primary Phone</label><input type="tel" id="Phone" required></div>
+<div class="row"><label for="SecondaryPhone">Secondary Phone</label><input type="tel" id="SecondaryPhone"></div>
+<div class="row"><label for="Country">Country</label>
+  <select id="Country"><option value="">Choose...</option><option value="ca">Canada</option><option value="us">United States</option></select></div>
+<div class="row"><label for="AddressLine1">Address 1</label><input id="AddressLine1" required></div>
+<div class="row"><label for="City">City</label><input id="City" required></div>
+<div class="row" id="state-row" style="display:none"><label for="State">State / Province</label><select id="State" required><option value="">Choose...</option></select></div>
+<div class="row"><label for="PostalCode">Zip / Postal Code</label><input id="PostalCode" required></div>
+
+<div class="row"><label for="MailingState">Address State</label><select id="MailingState"><option value="">Choose...</option></select></div>
+
+<div id="WorkExperienceSection"><h2>Work Experience</h2>
+  <div class="row"><label for="job-location">Location</label><input id="job-location"></div></div>
+
+<h2>Questions</h2>
+<div class="row"><label for="ApplicantSource">How did you hear about this opportunity?</label>
+  <select id="ApplicantSource" required><option value="">Choose...</option><option>Career Fair</option><option>Job Board - Dice</option><option>Job Board - Indeed/Monster</option><option>Other</option><option>Northwind Labs Website</option></select></div>
+<div class="row"><label for="second-source">How did you hear about Northwind Labs?</label>
+  <select id="second-source"><option value="">Choose...</option><option>Campus Recruiting/University Job Board</option><option>Glassdoor</option><option>Job Boards (Indeed, Dice, etc.)</option><option>Other</option></select></div>
+<div class="row"><label for="third-source">How did you hear about this internship?</label>
+  <select id="third-source"><option value="">Choose...</option><option>Employee Referral Website</option><option>Recruiting Agency</option><option>Other</option><option>Northwind Labs Website</option></select></div>
+<div class="row"><label for="ApplicationAvailableStartDateInput">When can you start? (MM/DD/YYYY)</label>
+  <div><span id="AvailableStartDate" hidden>When can you start?</span>
+    <ukg-input-container aria-labelledby="AvailableStartDate"><ukg-input required="true" type="date" value="2026-12-31" default-value="2026-12-31"><ukg-date-input-text role="group" aria-label="Date Input" value="2026-12-31"></ukg-date-input-text></ukg-input></ukg-input-container></div>
+  <span id="start-date-kept"></span></div>
+<div class="row" role="group" aria-labelledby="question-0"><label id="question-0">*Are you legally authorized to work in the United States without restrictions?</label>
+  <label class="inline"><input type="radio" name="unrestricted" value="Yes"> Yes</label><label class="inline"><input type="radio" name="unrestricted" value="No"> No</label></div>
+<div class="row" role="group" aria-labelledby="question-1"><label id="question-1">*Have you worked for Northwind Labs before?</label>
+  <label class="inline"><input type="radio" name="worked-before" value="Yes"> Yes</label><label class="inline"><input type="radio" name="worked-before" value="No"> No</label></div>
+
+<h2>Voluntary Self-Identification Survey</h2>
+<div class="row"><label for="Gender">Gender</label>
+  <select id="Gender" required><option value="">Choose...</option><option>Male</option><option>Female</option></select>
+  <div><label class="inline"><input type="checkbox" id="gender-decline"> <span>I decline to say</span></label></div></div>
+<div class="row"><label for="HispanicOrigin">Ethnic Origin</label>
+  <select id="HispanicOrigin" required><option value="">Choose...</option><option value="Yes">Hispanic/Latino</option><option value="No">Not Hispanic/Latino</option></select>
+  <div><label class="inline"><input type="checkbox" id="ethnic-decline"> <span>I decline to say</span></label></div></div>
+<div class="row" id="race-row" style="display:none"><label for="EthnicOrigin">Race</label>
+  <select id="EthnicOrigin" required><option value="">Choose...</option><option>White</option><option>Black or African American</option><option>Asian</option><option>Two or More Races</option></select>
+  <div><label class="inline"><input type="checkbox" id="race-decline"> <span>I decline to say</span> <span>Race</span></label></div></div>
+<div class="row"><label for="USFederalContractor">Are you a protected veteran?</label>
+  <select id="USFederalContractor" required><option value="">Choose...</option><option>Yes</option><option>No</option></select>
+  <div><label class="inline"><input type="checkbox" id="veteran-decline"> <span>I decline to say</span></label></div></div>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  $('Country').addEventListener('change', () => setTimeout(() => {
+    $('state-row').style.display = '';
+    $('State').innerHTML = $('MailingState').innerHTML = '<option value="">Choose...</option>' + ($('Country').value === 'us' ? ['California', 'Illinois', 'Washington'] : ['Ontario']).map((s) => `<option>${s}</option>`).join('');
+  }, 700));
+  $('HispanicOrigin').addEventListener('change', () => { $('race-row').style.display = $('HispanicOrigin').value === 'No' ? '' : 'none'; });
+
+  customElements.define('ukg-date-input-text', class extends HTMLElement {
+    connectedCallback() {
+      this.attachShadow({ mode: 'open' }).innerHTML = '<input aria-label="Month" class="month-input" placeholder="mm" maxlength="2" style="width:40px">/'
+        + '<input aria-label=" Day" class="day-input" placeholder="dd" maxlength="2" style="width:40px">/<input aria-label="Year" class="year-input" placeholder="yyyy" maxlength="4" style="width:60px">';
+      this.show(this.getAttribute('value'));
+      this.addEventListener('input', () => {
+        const [m, d, y] = this.boxes().map((b) => b.value);
+        if (m.length === 2 && d.length === 2 && y.length === 4) this.show(new Date(Date.UTC(+y, m - 1, +d)).toISOString().slice(0, 10));
+      });
+    }
+    boxes() { return [...this.shadowRoot.querySelectorAll('input')]; }
+    show(iso) {
+      const [y, m, d] = iso.split('-');
+      [m, d, y].forEach((v, i) => { this.boxes()[i].value = v; });
+      this.setAttribute('value', iso);
+      $('start-date-kept').textContent = iso;
+    }
+  });
+</script>
+
+<script type="application/json" id="expected">
+{
+  "profile": { "workAuthDetails": "U.S. citizen", "needsSponsorship": "no", "race": "decline", "veteranStatus": "decline" },
+  "values": {
+    "#Phone": "(123) 000-0000",
+    "#SecondaryPhone": "",
+    "#Country": "United States",
+    "#AddressLine1": "100 Main Street",
+    "#City": "Springfield",
+    "#State": "Illinois",
+    "#MailingState": "Illinois",
+    "#PostalCode": "62701",
+    "#job-location": "",
+    "#ApplicantSource": "Job Board - Dice",
+    "#second-source": "Job Boards (Indeed, Dice, etc.)",
+    "#third-source": "Northwind Labs Website",
+    "text:#start-date-kept": "2027-06-10",
+    "radio:unrestricted": "Yes",
+    "radio:worked-before": "",
+    "#Gender": "Female",
+    "checked:#gender-decline": false,
+    "#HispanicOrigin": "Not Hispanic/Latino",
+    "checked:#ethnic-decline": false,
+    "#EthnicOrigin": "Choose...",
+    "checked:#race-decline": true,
+    "#USFederalContractor": "Choose...",
+    "checked:#veteran-decline": true
+  },
+  "left": ["Secondary Phone", "Location", "Have you worked for Northwind Labs before?"],
+  "notLeft": ["State / Province", "When can you start?", "Month", "Race", "Are you a protected veteran?"]
+}
+</script>
+</body>
+</html>

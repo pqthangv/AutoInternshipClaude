@@ -3,8 +3,9 @@
 One version covers the extension and both Claude skills. Lines starting with "Extension:" are about the extension; the rest are about the skills. The Chrome Web Store gets a new extension only when it changed, so store versions can skip. Downloads: [releases](https://github.com/pqthangv/AutoInternshipClaude/releases).
 
 ## Unreleased
-
-Nothing yet.
+- Extension: works on UKG (UltiPro) application forms.
+- Extension: answers No to being authorized to work "without restrictions" when your profile lists a visa.
+- Extension: "How did you hear about us?" gets another source when the list has no job board.
 
 ## 1.1.25 - 2026-12-21
 - Batches keep one Chrome tab per application, from reading the posting to submitting.

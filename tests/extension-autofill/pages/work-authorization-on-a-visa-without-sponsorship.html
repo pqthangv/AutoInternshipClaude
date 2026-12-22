@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Work authorization on a visa, no sponsorship needed</title>
+<link rel="stylesheet" href="test-page.css">
+</head>
+<body>
+<!-- Tests: a student on F-1 who won't need sponsorship, now or later. Sponsorship questions get No and "without
+     sponsorship" gets Yes, but the right to work still depends on the visa, so "without restrictions" is No, also when
+     the question asks for both. -->
+<h1>Fabrikam: Work eligibility</h1>
+<form>
+  <div class="row"><label for="sponsorship">Will you now or in the future require visa sponsorship?</label>
+    <select id="sponsorship"><option value="">Select...</option><option>Yes</option><option>No</option></select></div>
+  <div class="row"><label for="without-sponsorship">Are you authorized to work in the United States without sponsorship?</label>
+    <select id="without-sponsorship"><option value="">Select...</option><option>Yes</option><option>No</option></select></div>
+  <div class="row"><label for="authorized">Are you authorized to work in the United States?</label>
+    <select id="authorized"><option value="">Select...</option><option>Yes</option><option>No</option></select></div>
+  <div class="row"><label for="without-restrictions">Are you authorized to work in the United States without any restrictions?</label>
+    <select id="without-restrictions"><option value="">Select...</option><option>Yes</option><option>No</option></select></div>
+  <div class="row"><label for="both">Are you authorized to work in the United States without restriction or sponsorship?</label>
+    <select id="both"><option value="">Select...</option><option>Yes</option><option>No</option></select></div>
+</form>
+
+<script type="application/json" id="expected">
+{
+  "profile": { "needsSponsorship": "no", "needsSponsorshipForInternship": "no" },
+  "values": {
+    "#sponsorship": "No",
+    "#without-sponsorship": "Yes",
+    "#authorized": "Yes",
+    "#without-restrictions": "No",
+    "#both": "No"
+  },
+  "left": []
+}
+</script>
+</body>
+</html>

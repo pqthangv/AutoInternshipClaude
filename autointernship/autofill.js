@@ -208,6 +208,8 @@
     const need = sponsorAnswer(p, label);
     const authorized = yn(p.workAuthorized);
     if (authorized === 'no' || need === 'yes') return 'no';
+    // "... authorized to work without restriction or sponsorship?": both have to be true.
+    if (asksUnrestricted(ask) && workAuthAnswer(p, ask) !== 'yes') return workAuthAnswer(p, ask);
     return authorized === 'yes' && need === 'no' ? 'yes' : null;
   }
 
@@ -247,6 +249,28 @@
     if (/\b([fjlo]-?1|h-?1-?b|h-?4|l-?2|tn|e-?3|opt|cpt|ead|visa|temporary|daca|tps)\b/.test(d) || p.needsSponsorship === 'yes') return true;
     if (p.needsSponsorship === 'no' && p.workAuthorized === 'yes') return false;
     return null;
+  }
+  // "Are you authorized to work in the U.S. on an unrestricted basis?", "... without restrictions?", "... permanently?" ask
+  // for more than the right to work, which a visa or permit doesn't give: a student on F-1 may work only under CPT or
+  // OPT. The plain work-authorization Yes went to all of them. Only the question itself counts, not a note beside it.
+  const UNRESTRICTED = new RegExp(['\\bunrestricted\\b', '(?<!\\bincluding,? )\\b(without|no) (any |a )?(\\w+ ){0,2}(restrictions?|limitations?)\\b',
+    '\\bto (live and )?work (?!(and|or)\\b)((?!(and|or|while)\\b)[\\w.]+ ){0,6}(permanently|indefinitely)\\b', '\\bto (live and )?work (permanently|indefinitely)\\b',
+    '\\b(permanently|indefinitely) (authori[sz]ed|eligible|entitled|permitted|allowed)\\b',
+    '\\bpermanent (\\w+ )?(work authori[sz]ation|(authori[sz]ation|right) to work)\\b',
+    '\\bon an? ([\\w-]+,? ){0,3}(permanent|indefinite|unlimited) basis\\b', '\\b(unlimited|indefinite) (duration|period|time|length)\\b'].join('|'));
+  function asksUnrestricted(label) {
+    return questionsOf(noExamples(label).replace(SPONSOR_NOTE, ' '))
+      .some((q) => UNRESTRICTED.test(q) && !/\bwith (or|and|and\/or) without\b/.test(q));
+  }
+  // The answer to a work-authorization question. An unrestricted one takes No for a profile with a visa or permit, and
+  // is left when the profile doesn't say which it is.
+  function workAuthAnswer(p, label) {
+    const may = yn(p.workAuthorized);
+    if (asksUnrestricted(label)) {
+      const temp = tempStatus(p);
+      return temp === true ? 'no' : temp === false ? may : may === 'no' ? 'no' : null;
+    }
+    return NAMES_PERMIT.test(noExamples(label).replace(SPONSOR_NOTE, ' ')) ? null : may;
   }
   // Visa and permit types an option or workAuthDetails names: an option naming types takes a profile with one of
   // them ("F-1 students with CPT/OPT" for "F-1 student, eligible for CPT"; never "OPT" alone for it).
@@ -339,6 +363,7 @@
     const section = el.closest('.rcmFormSection');
     const title = section && section.querySelector('.rcmFormSectionTitle');
     if (title && SF_ENTRIES.test(norm(title.textContent))) return true; // textContent: the words are in a button
+    if (el.closest('#WorkExperienceSection, #EducationSection')) return true; // UKG: a job's "Location" isn't your address
     return ENTRY_LABEL.test(label || '') || hints.some((h) => ENTRY_HINT.test(h));
   }
 
@@ -417,7 +442,7 @@
 
     { re: /\byears of (\w+ )?experience\b|\bhow many years\b/, max: 70, not: /\b(with|using|in)\b/, value: (p) => p.yearsExperience },
     { re: /\bsponsor\w*/, max: 250, yesno: true, countryCheck: true, kinds: YESNO_KINDS, clean: sponsorText, only: isSponsorQuestion, value: sponsorQuestion },
-    { re: /\b(authori[sz]ed|eligible|permitted|entitled|legally able|allowed) to work\b|\b(work authori[sz]ation|authori[sz]ation to work)\b|\bright to work\b/, max: 250, not: SPONSOR_OUTSIDE_NOTE, yesno: true, countryCheck: true, auth: true, kinds: YESNO_KINDS, value: (p, label) => (NAMES_PERMIT.test(noExamples(label).replace(SPONSOR_NOTE, ' ')) ? null : yn(p.workAuthorized)) },
+    { re: /\b(authori[sz]ed|eligible|permitted|entitled|legally able|allowed) to work\b|\b(work authori[sz]ation|authori[sz]ation to work)\b|\bright to work\b/, max: 250, not: SPONSOR_OUTSIDE_NOTE, yesno: true, countryCheck: true, auth: true, kinds: YESNO_KINDS, value: workAuthAnswer },
     { re: AGE_18, max: 300, yesno: true, kinds: YESNO_KINDS, only: ageQuestion, value: (p) => yn(p.atLeast18) },
     { re: AGE_16, max: 300, yesno: true, kinds: YESNO_KINDS, only: ageQuestion16, value: (p) => (yn(p.atLeast18) === 'yes' ? 'yes' : null) },
     { re: GOVERNMENT, max: 300, not: GOVERNMENT_NOT, yesno: true, kinds: YESNO_KINDS, value: governmentAnswer },
@@ -740,6 +765,14 @@
   const SCHOOL_WITHIN = /\b(school of|(law|medical|dental|nursing|graduate|business|divinity) school|(college|school) of (law|medicine|dentistry|nursing|pharmacy|business)|online|extension)\b/g;
   const anotherSchool = (text, answer) => (norm(text).match(SCHOOL_WITHIN) || []).some((w) => !norm(answer).includes(w));
 
+  // A saved "Job Board" for "How did you hear about us?" takes the first option that says so, whichever board it names. When
+  // none does, any source that asks for nothing more will do: a job site by name, the company's website, then "Other"
+  // (which can want details). Never a referral, an agency or a former employee, which would be about a person.
+  const BOARD_ANSWER = /^(an? )?((online|internet|external) )?(job (boards?|sites?|postings?|search)|internet|online)( (web ?)?sites?| search| postings?)?$/;
+  const OTHER_SOURCES = [/\b(indeed|glassdoor|handshake|linked ?in|monster|zip ?recruiter|dice|simply ?hired|career ?builder)\b/,
+    /\b(web ?sites?|(careers?|company) (site|page)|internet|online)\b/, /^others?\b/];
+  const PERSON_SOURCE = /\b(refer\w*|employees?|agency|agencies|staffing|recruit\w*|former|friends?|family)\b/;
+
   // options: [{ text, val, ...anything }] → best option or null
   function pickOption(options, res) {
     if (res.pick) return res.pick(options.filter((o) => !NO_SELECTION.test(String(o.text).trim()))); // self-identification answers bring their own matching
@@ -759,6 +792,10 @@
       if (s > score) { score = s; best = o; }
     }
     if (score >= 0.6) return best;
+    if (!res.rule && BOARD_ANSWER.test(norm(res.value))) {
+      const open = opts.filter((o) => !PERSON_SOURCE.test(norm(o.text)));
+      return OTHER_SOURCES.map((re) => open.find((o) => re.test(norm(o.text)))).find(Boolean) || null;
+    }
     // A saved answer like "Yes (can start before June 10, 2027)" matches no option of a Yes/No list; its first
     // word does. Only after the whole answer found nothing, so "No preference" still picks "No preference".
     if (res.lead) {
@@ -871,14 +908,21 @@
     const rule = RULES.find((r) => (r.kinds || DEFAULT_KINDS).includes(kind) && matches(r, label, hints, el));
     return !!rule && rule.value === sponsorQuestion && countryOk(label, p) && !!yn(sponsorQuestion(p, label));
   }
+  // The same for "authorized to work without restrictions?": a saved Yes to "authorized to work" matched its words too.
+  function profileUnrestricted(p, label, hints, el, kind) {
+    if (!asksUnrestricted(label)) return false;
+    const rule = RULES.find((r) => (r.kinds || DEFAULT_KINDS).includes(kind) && matches(r, label, hints, el));
+    return !!rule && rule.value === workAuthAnswer && countryOk(label, p) && !!workAuthAnswer(p, label);
+  }
 
   function resolve(p, label, hints, el, kind, counters) {
     if ((kind === 'text' || kind === 'textarea') && OTHER_DETAILS.test(label)) return null;
     // 1. Your saved answers come first, except on a sponsorship question the profile answers (see
-    //    isSponsorQuestion; there they also skip the examples) and on one about this internship only.
+    //    isSponsorQuestion; there they also skip the examples), on one about this internship only, and on one about
+    //    working without restrictions.
     const sponsorQ = isSponsorQuestion(label);
     let saved = internshipSponsorQuestion(p, label) || (sponsorQ && profileSponsors(p, label, hints, el, kind))
-      ? null : savedAnswer(p, sponsorQ ? sponsorText(label) : label);
+      || profileUnrestricted(p, label, hints, el, kind) ? null : savedAnswer(p, sponsorQ ? sponsorText(label) : label);
     // On a statement in your name only a saved Yes counts (your "I acknowledge a pre-employment drug screen is
     // required" = Yes); a No came from a word in its fine print (STATEMENT).
     if (saved && STATEMENT.test(label) && !/^yes\b/i.test(saved.trim())) saved = null;
@@ -1242,6 +1286,60 @@
     if (el.maxLength > 0 && v.length > el.maxLength) return false;
     setValue(el, v);
     return true;
+  }
+
+  /* ---------- UKG (UltiPro) ---------- */
+
+  // UKG's "When can you start?" is a <ukg-date-input-text> element with Month, Day and Year boxes in its shadow root, and
+  // it opens on today's date, which read as an answer already given. default-value on the <ukg-input> around it holds
+  // that date, so the boxes count as answered only once they show another one.
+  function ukgDate(el) {
+    const host = el.getRootNode().host;
+    if (!host || host.tagName !== 'UKG-DATE-INPUT-TEXT') return null;
+    const boxes = ['month', 'day', 'year'].map((k) => host.shadowRoot.querySelector(`input.${k}-input`));
+    return boxes.every(Boolean) ? { host, boxes } : null;
+  }
+
+  async function fillUkgDate({ host, boxes }, p, counters, stats) {
+    const [month, day, year] = boxes;
+    if (!isVisible(month)) return;
+    const field = host.closest('ukg-input');
+    const box = host.closest('ukg-input-container') || host;
+    const ids = (box.getAttribute('aria-labelledby') || '').split(/\s+/).filter(Boolean);
+    const raw = ids.map((id) => cleanText(byId(box, id))).join(' ').trim() || nearbyText(box);
+    const res = answerFor(p, norm(raw).slice(0, 300), [], month, 'text', counters);
+    const now = () => (year.value ? `${year.value}-${month.value}-${day.value}` : '');
+    const start = field && field.getAttribute('default-value');
+    if (now() && now() !== start) { notePrefilled(stats, raw, `${month.value}/${day.value}/${year.value}`); return; }
+    const want = res && !res.pick && !res.yesno ? toISODate(res.value, 'date') : null;
+    if (want && want !== now()) {
+      // All three first, then one event: it reads the boxes together. One at a time, June 10 set on December 31 passed
+      // through "June 31" and became July 10. composed: the element listens from outside its shadow root.
+      const [y, m, d] = want.split('-');
+      const { set } = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+      [[month, m], [day, d], [year, y]].forEach(([b, v]) => set.call(b, v));
+      for (const type of ['input', 'change']) year.dispatchEvent(new Event(type, { bubbles: true, composed: true }));
+      await settle();
+    }
+    if (want && now() === want) noteFilled(box, stats, raw, `${month.value}/${day.value}/${year.value}`);
+    else noteLeft(box, stats, raw, 'text', { note: now() ? "shows today's date, which the site put there" : undefined, required: !!field && field.getAttribute('required') === 'true' });
+  }
+
+  // UKG's gender, race and veteran lists have no "decline" choice; it's a checkbox beside each ("I decline to say").
+  // Returns it when the profile declines this question and the list has no answer of yours (Ethnic Origin's "Not Hispanic"
+  // still goes in when only your race is declined), or when it's already ticked.
+  function declineBox(el, res) {
+    let node = el;
+    for (let i = 0; i < 3 && node.parentElement; i++) {
+      node = node.parentElement;
+      if (controlCount(node) === 1) continue;
+      const box = controlCount(node) === 2 && node.querySelector('input[type="checkbox"]');
+      if (!box || box.disabled || !DECLINE.test(norm(optionLabel(box)))) return null;
+      if (box.checked) return box;
+      const declines = res && res.selfId && res.pick([{ text: 'I decline to say', val: 'decline' }]);
+      return declines && !pickOption([...el.options].map((o) => ({ text: o.text, val: o.value })), res) ? box : null;
+    }
+    return null;
   }
 
   /* ---------- Work descriptions copied from the resume ---------- */
@@ -2348,12 +2446,36 @@
     // SuccessFactors and Dayforce lists that are locked until an earlier one is chosen ("Address State / Province" opens
     // once "Address Country" has a value): tried after the other dropdowns, if they're open by then.
     const later = [];
+    // Native lists that depend on another answer: UKG shows State only once Country is chosen and its server has sent the
+    // states, and Race once Ethnic Origin is answered. waiting: on the page with nothing to choose from yet (with the
+    // answer for each); hiddenLists: not shown yet. Tried after the other questions.
+    const waiting = new Map();
+    const hiddenLists = [];
+    const seenLists = new Set();
+    const noChoices = (el) => ![...el.options].some((o) => !isPlaceholderOpt(o.text, o.value));
+    const dates = new Set(); // UKG's date boxes already done (each is three inputs)
     const typed = []; // text boxes filled in the first pass, checked again at the end
     const named = tidyWorkdayName(p, stats); // Workday's cut-short first name, before the boxes are read below
+
+    // A list whose "I decline to say" checkbox is the answer (declineBox). True when it was dealt with here.
+    const declineList = (el, res, raw) => {
+      const box = declineBox(el, res);
+      if (!box) return false;
+      const words = optionLabel(box).replace(raw, ' ').trim(); // UKG repeats the question there for screen readers
+      if (box.checked) { notePrefilled(stats, raw, words); return true; }
+      tick(box);
+      noteFilled(el, stats, raw, words);
+      return true;
+    };
 
     // First pass: plain fields are filled right away; custom dropdowns are queued for the second pass.
     for (const el of deepQuery(document, 'input, select, textarea, button[aria-haspopup="listbox"]')) {
       if (named.has(el)) continue;
+      const date = ukgDate(el);
+      if (date) {
+        if (!dates.has(date.host)) { dates.add(date.host); await fillUkgDate(date, p, counters, stats); }
+        continue;
+      }
       const tag = el.tagName;
       const type = tag === 'INPUT' ? (el.getAttribute('type') || '').toLowerCase() : '';
       if (type === 'radio') { if (!el.disabled) addToGroup(groups, el); continue; }
@@ -2398,6 +2520,8 @@
           const chosen = icimsChosen(d);
           if (chosen) notePrefilled(stats, raw, chosen);
           else dropdowns.push(d);
+        } else if (el.parentElement && !el.parentElement.getClientRects().length) { // the whole row, not a list drawn by a script
+          hiddenLists.push(el);
         }
         continue;
       }
@@ -2408,6 +2532,7 @@
       const combo = tag === 'INPUT' && !el.classList.contains('cx-select-input--auto-suggest') && (el.getAttribute('role') === 'combobox'
         || el.getAttribute('aria-autocomplete') === 'list' || el.getAttribute('aria-haspopup') === 'listbox') && !streetSuggest(el);
       if (!combo && (el.readOnly || !isVisible(el))) continue;
+      if (tag === 'SELECT') seenLists.add(el);
 
       let raw = rawLabel(el);
       let label = labelFor(el);
@@ -2455,6 +2580,8 @@
         notePrefilled(stats, raw, kind === 'select' ? el.options[el.selectedIndex].text : el.value, res && res.rule && (res.rule.name || res.rule.same) ? res.value : null);
         continue;
       }
+      if (kind === 'select' && res && noChoices(el)) { waiting.set(el, res); continue; }
+      if (kind === 'select' && declineList(el, res, raw)) continue;
       // A box that turns each entry into a tag on Enter ("Type a skill and press enter" on Paylocity) never sends
       // typed text, so it was reported as Filled with nothing saved. Left, with the reason.
       if (kind === 'text' && /\b(press|hit) (enter|return)\b/i.test(el.placeholder || '')) {
@@ -2516,6 +2643,35 @@
       try { r = await fillDropdown(d); } catch (_) { r = { options: [] }; }
       if (r.text) noteFilled(d.box, stats, d.raw, r.text, d.nearest ? d.res.value : null);
       else noteLeft(d.box, stats, d.raw, 'custom dropdown', { options: r.options, required });
+    }
+
+    // The native lists that weren't ready, and those shown since. Twice, as one of them can bring up another. One without
+    // choices gets three seconds to load them, one that only has to appear a moment. Timed by the clock, since a
+    // background tab runs its timers once a second at most.
+    const began = Date.now();
+    const expected = stats.filled ? hiddenLists.filter((el) => answerFor(p, labelFor(el), hintsFor(el), el, 'select', { ...counters })) : [];
+    for (let round = 0; round < 2; round++) {
+      const now = Date.now();
+      const until = (el) => (!el.isConnected ? 0 : noChoices(el) ? began + 3000 : isVisible(el) ? 0 : now + 300);
+      const pending = [...waiting.keys(), ...expected.filter((el) => !seenLists.has(el))];
+      while (pending.some((el) => until(el) > Date.now())) await wait(50);
+      const lists = deepQuery(document, 'select').filter((el) => (waiting.has(el) || !seenLists.has(el)) && !el.disabled && isVisible(el));
+      if (!lists.length) break;
+      for (const el of lists) {
+        seenLists.add(el);
+        let raw = rawLabel(el);
+        let label = labelFor(el);
+        if (/\bsearch\b/.test(label)) continue; // as in the first pass
+        if (PROMPT_LABEL.test(label) && raceList(el)) { label = 'race'; raw = `${raw} (race)`; }
+        const res = waiting.get(el) || answerFor(p, label, hintsFor(el), el, 'select', counters);
+        waiting.delete(el);
+        const shown = () => el.options[el.selectedIndex].text;
+        if (hasValue(el)) notePrefilled(stats, raw, shown());
+        else if (declineList(el, res, raw)) await settle();
+        else if (res && apply(el, 'select', res) && hasValue(el, true)) { noteFilled(el, stats, raw, shown(), res.nearest ? res.value : null); await settle(); }
+        else noteLeft(el, stats, entryLabel(el, raw), 'dropdown', { options: optionTexts([...el.options].map((o) => ({ text: o.text, val: o.value }))), required: isRequired(el, raw), note: noChoices(el) ? 'no choices in it yet' : undefined });
+      }
+      waiting.clear();
     }
 
     // A box filled above that the page has emptied since gets its value once more. Paylocity's State list keeps an
