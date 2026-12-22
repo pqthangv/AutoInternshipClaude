@@ -6,6 +6,7 @@ One version covers the extension and both Claude skills. Lines starting with "Ex
 - Extension: works on UKG (UltiPro) application forms.
 - Extension: answers No to being authorized to work "without restrictions" when your profile lists a visa.
 - Extension: "How did you hear about us?" gets another source when the list has no job board.
+- UKG postings are read without the browser, and filling a UKG form carries on when the site signs you out.
 
 ## 1.1.25 - 2026-12-21
 - Batches keep one Chrome tab per application, from reading the posting to submitting.

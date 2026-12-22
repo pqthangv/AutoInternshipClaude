@@ -21,7 +21,7 @@ Added 2026-11-08, when a third of the queue was on other sites: iCIMS, Atlassian
 often answer 410), Amazon, TikTok and ByteDance pages, and any page with a schema.org JobPosting (Meta, Jibe,
 Eightfold). Added 2026-11-24, when a third of batch picks were unread and several of those turned out to start too
 early: Workable, Paylocity and SuccessFactors career sites (jobs.<company>.com/job/...). Eightfold got its own
-reader on 2026-12-17 (see eightfold()). Anything else, or a lookup that fails, is reported so that posting can be
+reader on 2026-12-17 (see eightfold()), UKG (UltiPro) on 2026-12-22 (see ukg()). Anything else, or a lookup that fails, is reported so that posting can be
 opened in the browser as before. LinkedIn is never read.
 
 A posting page can still list a job the site that holds its form has closed, or point to another site for the form
@@ -109,7 +109,8 @@ ALLOW = ['boards.greenhouse.io', 'job-boards.greenhouse.io', 'boards-api.greenho
          'api.lever.co', 'api.smartrecruiters.com', 'ats.rippling.com', '*.myworkdayjobs.com', '*.myworkdaysite.com', '*.oraclecloud.com',
          '*.icims.com', 'www.atlassian.com', 'www.amazon.jobs', 'lifeattiktok.com', 'jobs.bytedance.com', 'www.metacareers.com',
          'apply.workable.com', 'recruiting.paylocity.com', '*.applytojob.com', '*.taleo.net', 'jobs.dover.com',
-         'paycomonline.net', 'www.paycomonline.net', '*.eightfold.ai']
+         'paycomonline.net', 'www.paycomonline.net', '*.eightfold.ai', 'recruiting.ultipro.com', 'recruiting2.ultipro.com',
+         '*.rec.pro.ukg.net']
 
 
 # Being a polite client is what keeps these lookups from being blocked: say what we are, never send more than
@@ -927,6 +928,54 @@ def eightfold(p):
     return d
 
 
+# A UKG job board's name is often the company's ("Northwind Labs Opportunities") and as often says nothing ("Career
+# Opportunities", "Current Openings", "External Job Board").
+UKG_BOARD_END = re.compile(r'(?i)[\s,:|-]*\b((career|job|employment|current|open|external|internal)\s+)*(opportunit(y|ies)|careers?|jobs?|job '
+                           r'(board|listings?|postings?)|openings?|positions?)\s*$')
+UKG_BOARD_WORDS = re.compile(r'(?i)\b(external|internal|public|general|corporate|career|careers|job|jobs|board|site|page|portal|center|all|our|'
+                             r'the|us|search|current|open|listings?|postings?|openings?|positions?|opportunit(y|ies))\b|\W')
+
+
+def ukg_company(board):
+    name = re.sub(CORP_SUFFIX + r'|,?\s+L\.(L\.)?[CP]\.?$', '', UKG_BOARD_END.sub('', board or '').strip(), flags=re.I).strip(' ,')
+    return name if UKG_BOARD_WORDS.sub('', name) else ''
+
+
+def ukg(p):
+    """A UKG (UltiPro) posting (recruiting2.ultipro.com/<company>/JobBoard/<id>/OpportunityDetail?opportunityId=<id>).
+
+    The page's own script holds the posting as JSON. A posting that has closed, or is open to employees only, answers
+    the same address with a page that says it's unavailable and has no such data (checked 2026-12-22: 15 open, 3 closed).
+    The pay range is given only when the site shows it to applicants."""
+    _, body = page(p['url'])
+    start = body.find('CandidateOpportunityDetail(')
+    if start < 0:
+        if 'opportunity-internal-only-message' in body:
+            raise Closed('closed: the site says this posting is unavailable.')
+        raise Failed("couldn't read this UKG page. Open it in the browser.")
+    try:
+        j, _ = json.JSONDecoder().raw_decode(body, body.index('{', start))
+    except ValueError:
+        raise Failed("couldn't read this UKG page. Open it in the browser.")
+    if j.get('OpportunityIsClosed'):
+        raise Closed('closed: the site says this posting is no longer open.')
+    places = []
+    for l in j.get('Locations') or []:
+        a = l.get('Address') or {}
+        place = ', '.join(x for x in (a.get('City'), (a.get('State') or {}).get('Code')) if x)
+        places.append(place or l.get('LocalizedName') or l.get('LocalizedDescription') or '')
+    pay, r = '', j.get('PayRange') or {}
+    if j.get('PayRangeVisible') and r.get('PayRangeMinimum'):
+        cur, lo, hi = j.get('PayRangeCurrencyCode') or 'USD', float(r['PayRangeMinimum']), float(r.get('PayRangeMaximum') or 0)
+        pay = money(lo, cur) + (' to ' + money(hi, cur) if hi > lo else '') + (' per hour' if lo < 500 else ' per year' if lo >= 10000 else '')
+    board = re.search(r'"jobBoardName"\s*:\s*("(?:[^"\\]|\\.)*")', body)
+    company = ukg_company(html.unescape(json.loads(board.group(1)))) if board else ''
+    return {'company': company or 'UKG employer', 'company_from_url': not company, 'role': j.get('Title'),
+            'location': '; '.join(dict.fromkeys(x for x in places if x)), 'deadline': '', 'pay': pay, 'posted': day(j.get('PostedDate')),
+            'description': md(j.get('Description') or ''), 'questions': [], 'self_id': [], 'consent': [], 'apply_url': p['apply'],
+            'form_note': 'UKG shows its application questions only in the form, so none are listed here.'}
+
+
 _atlassian = []  # Atlassian's whole job list, downloaded once per run
 
 
@@ -1092,6 +1141,11 @@ def parse(url):
         m = re.search(r'/careers/job/(\d+)', path)
         pid = m.group(1) if m else (q.get('pid') or [''])[0]
         return 'eightfold', {'host': host, 'id': pid, 'url': url.strip()} if pid.isdigit() else None
+    if re.fullmatch(r'recruiting\d*\.ultipro\.(com|ca)|[a-z0-9-]+\.rec\.pro\.ukg\.net', host):
+        m = re.match(r'(/[^/]+/JobBoard/' + uuid + r')/Opportunity(?:Detail|Apply)\b', path, re.I)
+        jid = next((v[0] for k, v in q.items() if k.lower() == 'opportunityid'), '')
+        base = m and f'https://{host}{m.group(1)}/Opportunity'
+        return 'ukg', {'url': f'{base}Detail?opportunityId={jid}', 'apply': f'{base}Apply?opportunityId={jid}'} if m and jid else None
     if 'linkedin.com' in host:
         return None, None  # never read LinkedIn (SKILL.md)
     return 'other', {'url': url.strip()}
@@ -1103,7 +1157,7 @@ ATLASSIAN_ICIMS = {'careers-americas.icims.com', 'campus-americas.icims.com'}
 SITES = {'greenhouse': greenhouse, 'ashby': ashby, 'lever': lever, 'workday': workday,
          'smartrecruiters': smartrecruiters, 'rippling': rippling, 'oracle': oracle, 'atlassian': atlassian,
          'icims': icims, 'amazon': amazon, 'bytedance': bytedance, 'workable': workable, 'paylocity': paylocity, 'taleo': taleo, 'dover': dover,
-         'eightfold': eightfold, 'other': other}
+         'eightfold': eightfold, 'ukg': ukg, 'other': other}
 
 
 # ---- eligibility screen: the posting's own words against the profile, before anyone tailors for it ----
@@ -1853,12 +1907,14 @@ def cover_letter(site, p):
         return 'none', 'none (Workday forms usually have no field for one)'
     if p.get('form_read'):
         return 'none', "none (the site's form data has no field for one)"
+    if site == 'ukg':
+        return 'optional', 'optional (UKG forms take one under Documents)'
     return 'unknown', "unknown (the site doesn't publish its form)"
 
 
 SOURCE = {'other': 'the posting page', 'icims': 'the iCIMS posting page', 'amazon': 'the Amazon posting page',
           'bytedance': 'the posting page', 'atlassian': "Atlassian's public job list", 'paylocity': 'the Paylocity posting page',
-          'taleo': 'the Taleo posting page', 'eightfold': 'the Eightfold posting page'}
+          'taleo': 'the Taleo posting page', 'eightfold': 'the Eightfold posting page', 'ukg': 'the UKG posting page'}
 
 
 def as_markdown(url, site, p):
@@ -1966,7 +2022,9 @@ def fetch_item(n, url, out_dir, status, rows, blocked, note_company=None):
             raise Failed(f"couldn't read the posting's id from this {site.title()} link. Open it in the browser.")
         p = SITES[site](ids)
         p['company'], p['role'] = ' '.join(str(p['company'] or '').split()), ' '.join(str(p['role'] or '').split())
-        if site in ('other', 'eightfold') and (not p['role'] or not p['description']):
+        if note_company and p.get('company_from_url') and p['company'].endswith(' employer'):  # the page names no company
+            p['company'] = note_company
+        if site in ('other', 'eightfold', 'ukg') and (not p['role'] or not p['description']):
             raise Failed("the page's job data has no title or description. Open it in the browser.")
         if status:
             p['screen'], p['screen_why'] = screen({**p, 'url': url}, status)  # the link's words count for unclear titles
