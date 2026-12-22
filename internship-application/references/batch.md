@@ -190,6 +190,8 @@ doesn't have (U.S. citizen, U.S. person, clearance) (filling.md, "Logging the tr
 a closed posting, open job-posting.md's Apply at address if it has one you haven't opened.
 Authorized to work "without restrictions", "on an unrestricted basis" or "permanently" is No when workAuthDetails
 names a visa or permit; plainly authorized to work is workAuthorized (filling.md, "How to answer").
+A required middle name the user doesn't have: a single space, then "N/A" if the form refuses the space; never ask
+(filling.md, "How to answer").
 Whether the user already has a degree is No while they're still studying for it, even when No ends the
 application; never ask it (filling.md, "Degree questions").
 On Workday, fix the parsed work entries on My Experience before its Save and Continue: every Job Title and
