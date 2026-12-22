@@ -1,57 +1,54 @@
 # Changelog
 
-One version covers the extension and both Claude skills. Lines starting with "Extension:" are about the extension; the rest are about the skills. The Chrome Web Store gets a new extension only when it changed, so store versions can skip. Downloads: [releases](https://github.com/pqthangv/AutoInternshipClaude/releases).
+Covers the extension and both Claude skills; lines starting with "Extension:" are about the extension. The Chrome Web Store can skip versions. Downloads: [releases](https://github.com/pqthangv/AutoInternshipClaude/releases).
 
 ## Unreleased
-- Extension: works on UKG (UltiPro) application forms.
-- Extension: answers No to being authorized to work "without restrictions" when your profile lists a visa.
-- Extension: "How did you hear about us?" gets another source when the list has no job board.
-- UKG postings are read without the browser, and filling a UKG form carries on when the site signs you out.
+- Extension: fills UKG (UltiPro) forms.
+- Extension: answers No to working "without restrictions" when you're on a visa.
+- Reads UKG postings without the browser.
 
 ## 1.1.25 - 2026-12-21
-- Batches keep one Chrome tab per application, from reading the posting to submitting.
-- Batches no longer stop to ask when a profile answer differs from an earlier application.
-- Extension: fills SuccessFactors forms you're signed in to (closed sections, Yes/No choices), and no longer puts your home address on jobs or picks a university's law school.
-- Extension: leaves "Postal Code Extension" empty, and flags an email the site read wrong from your resume.
+- One Chrome tab per application.
+- Batches no longer stop over answers that differ from an earlier application.
+- Extension: fills SuccessFactors forms you're signed in to.
 
 ## 1.1.24 - 2026-12-17
-- Postings that send you to another site to apply (some Eightfold and company career pages) open at the real form, and more closed postings are caught before a resume is tailored.
-- ChatGPT: a batch keeps all its tabs in one group and uses less of your plan's limit; the README's request now asks for Terra for filling.
-- Jobvite applications pass the check before Submit, and ChatGPT Submit batches skip postings that require a graduation date you don't meet.
+- Opens the real form when a posting takes applications on another site.
+- ChatGPT: one tab group per batch, and less of your plan's limit used.
+- Jobvite applications pass the check before Submit.
 
 ## 1.1.23 - 2026-12-16
-- Extension: works on Paycom application forms, and answers more screening questions (a degree still in progress, work authorization with a note about visas).
-- Paycom forms: the sign-in pop-up goes to you, and filled forms are submitted before the site signs you out.
-- A degree you're still studying for is answered No, and a name too long for a form's box is shortened, without asking.
+- Extension: fills Paycom forms.
+- Answers No to having a degree you're still studying for.
+- Shortens names too long for a form's box.
 
 ## 1.1.22 - 2026-12-16
-- Tailored resumes can put Projects above Experience when one project matches the posting almost exactly.
-- ChatGPT: batches run on subagents (forms filled on Terra, resumes tailored on Sol) and keep their tabs in one tab group.
-- ChatGPT: asks permission twice per batch (before filling and before submitting) instead of for each form.
+- Projects can go above Experience when one matches the posting almost exactly.
+- ChatGPT: runs batches on subagents, and asks permission twice per batch.
 
 ## 1.1.21 - 2026-12-15
-- Extension: works on Taleo, Dover, Eightfold, Rippling and Avature application forms, and links iCIMS steps shown in a frame to their own page.
-- Reads Taleo and Dover postings, and keeps more PhD-only and lab or shop roles out of the queue.
+- Extension: fills Taleo, Dover, Eightfold, Rippling and Avature forms.
+- Reads Taleo and Dover postings.
 
 ## 1.1.20 - 2026-12-15
-- The skills also run in the ChatGPT desktop app, in beta: it may have bugs (see the README).
+- The skills run in the ChatGPT desktop app (beta).
 
 ## 1.1.19 - 2026-12-14
-- Extension: works on JazzHR (applytojob.com), Paylocity and Dayforce application forms.
-- Tells you right away when the Fill button has no profile, and asks for a CAPTCHA only when Submit is next.
+- Extension: fills JazzHR, Paylocity and Dayforce forms.
+- Tells you right away when the Fill button has no profile.
 
 ## 1.1.18 - 2026-12-11
-- Extension: picks the plain race option (such as "Asian") instead of a subgroup you didn't choose.
-- Catches reposted jobs you already applied to, and a few more start-date, part-time and work-authorization rules.
-- Asks fewer questions your profile already answers, and confirms iCIMS submissions on the job's page.
+- Extension: picks the plain race option (such as "Asian"), not a subgroup.
+- Catches reposted jobs you already applied to.
+- Asks fewer questions your profile already answers.
 
 ## 1.1.17 - 2026-12-11
 - Releases on GitHub, with the skills as ready-to-upload zips.
-- Extension: leaves "I certify" and "I agree" statements, former last names and OPT/CPT options that don't match yours for Claude.
-- Skips roles that need a security clearance (for non-citizens), and fixes blocked Submit clicks, hidden file boxes and old next steps in the tracker.
+- Extension: leaves "I certify" and "I agree" statements for Claude.
+- Skips roles that need a security clearance (for non-citizens).
 
 ## 1.1.16 - 2026-12-09
-- Extension: picks the right work authorization option, answers "18 or older", and fixes two-word first names on Workday.
+- Extension: picks the right work authorization option and answers "18 or older".
 - Better start-date and work-authorization screening.
 
 ## 1.1.15 - 2026-12-09
@@ -67,28 +64,27 @@ One version covers the extension and both Claude skills. Lines starting with "Ex
 
 ## 1.1.12 - 2026-11-25
 - Extension: flags a Workday company box next to an empty location.
-- At least two bullets per resume entry, cover letters that open with a detail from the posting, and "fetch new jobs" queues every match.
+- At least two bullets per resume entry.
 
 ## 1.1.11 - 2026-11-22
 - Extension: adds a file box Claude can use on SmartRecruiters.
-- Reads Workable, Paylocity and SuccessFactors postings, and catches more closed or ineligible ones before tailoring.
+- Reads Workable, Paylocity and SuccessFactors postings.
 
 ## 1.1.10 - 2026-11-22
 - Extension: fills iCIMS's own dropdown lists.
 
 ## 1.1.9 - 2026-11-21
-- Extension: answers iCIMS self-identification forms, links framed iCIMS forms to their own page, and adds a "job sites to skip" box.
+- Extension: answers iCIMS self-identification forms, and adds "job sites to skip".
 - Skips graduate-student roles.
 
 ## 1.1.8 - 2026-11-19
 - Extension: adds "role types" and "companies to skip" boxes.
-- Picks a whole batch in one step and refills it when picks drop out; adds the vanshb03 list.
+- Picks a whole batch in one step, and adds the vanshb03 list.
 
 ## 1.1.7 - 2026-11-19
 - Extension: reads iCIMS self-identification questions written beside their boxes.
 
 ## 1.1.6 - 2026-11-17
-- Extension: no changes.
 - Opens iCIMS forms outside their frame.
 
 ## 1.1.5 - 2026-11-17
