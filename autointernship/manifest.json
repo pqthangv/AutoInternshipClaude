@@ -34,7 +34,8 @@
     "https://*.paycomonline.net/*",
     "https://recruiting.ultipro.com/*",
     "https://recruiting2.ultipro.com/*",
-    "https://*.rec.pro.ukg.net/*"
+    "https://*.rec.pro.ukg.net/*",
+    "https://www.tesla.com/*"
   ],
   "background": { "service_worker": "background.js" },
   "content_scripts": [
@@ -74,8 +75,12 @@
         "https://*.avature.net/*",
         "https://*.paycomonline.net/v4/ats/*",
         "https://recruiting.ultipro.com/*/JobBoard/*",
+        "https://recruiting.ultipro.com/*/jobboard/*",
         "https://recruiting2.ultipro.com/*/JobBoard/*",
-        "https://*.rec.pro.ukg.net/*/JobBoard/*"
+        "https://recruiting2.ultipro.com/*/jobboard/*",
+        "https://*.rec.pro.ukg.net/*/JobBoard/*",
+        "https://*.rec.pro.ukg.net/*/jobboard/*",
+        "https://www.tesla.com/careers/search/*"
       ],
       "js": ["bridge.js"],
       "all_frames": true,

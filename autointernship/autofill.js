@@ -367,6 +367,38 @@
     return ENTRY_LABEL.test(label || '') || hints.some((h) => ENTRY_HINT.test(h));
   }
 
+  // Lists of lengths of time: "5-12 weeks", "More than 12 weeks", "7 months or more", "Immediately". A choice's shortest
+  // and longest, in days (a month counts as 30); null when it names none.
+  function spanOf(text) {
+    const t = norm(text).replace(/[–—]/g, '-');
+    if (/\b(immediate(ly)?|right away)\b/.test(t)) return { lo: 0, hi: 0 };
+    const m = t.match(/(\d+)(?:\s*(?:-|to)\s*(\d+))?\s*\+?\s*(day|week|month)s?\b/);
+    if (!m) return null;
+    const unit = { day: 1, week: 7, month: 30 }[m[3]];
+    let lo = Number(m[1]) * unit;
+    let hi = Number(m[2] || m[1]) * unit;
+    if (/\b(more|longer|greater) than\b|\bover\b/.test(t)) { lo += 1; hi = Infinity; }
+    else if (/\bor (more|longer)\b|\bat least\b|\d\s*\+/.test(t)) hi = Infinity;
+    else if (/\b(less|fewer|shorter) than\b|\bunder\b/.test(t)) { lo = 0; hi -= 1; }
+    else if (/\b(up to|within|or less)\b/.test(t)) lo = 0;
+    return { lo, hi };
+  }
+  const spans = (options) => options.map((o) => ({ o, ...spanOf(o.text) })).filter((s) => s.hi != null);
+  // The whole months between your two dates (June 10 to September 20: 3), and the narrowest choice that holds them.
+  function monthsAvailable(p) {
+    const [from, until] = [p.availableFrom, p.availableUntil].map((d) => (toISODate(d || '', 'date') || '').split('-').map(Number));
+    if (from.length < 3 || until.length < 3) return null;
+    const n = (until[0] - from[0]) * 12 + until[1] - from[1] - (until[2] < from[2] ? 1 : 0);
+    return n > 0 ? n : null;
+  }
+  const monthsPick = (n, options) => (spans(options).filter((s) => s.lo <= n * 30 && n * 30 <= s.hi).sort((a, b) => (a.hi - a.lo) - (b.hi - b.lo))[0] || {}).o || null;
+  // The days from today until you can start, and the soonest choice that's late enough ("In 1-2 weeks" for 4 days).
+  function daysToStart(p) {
+    const iso = toISODate(p.availableFrom || p.startDate || '', 'date');
+    return iso ? Math.max(0, Math.ceil((new Date(`${iso}T00:00`) - new Date()) / 864e5)) : null;
+  }
+  const startPick = (days, options) => (spans(options).filter((s) => days <= s.hi).sort((a, b) => a.hi - b.hi)[0] || {}).o || null;
+
   // Order matters: the first rule that matches a field wins.
   // name: true marks your own name, which the report checks against what the site already put there; same: true
   // does that for a box that isn't a name (your email).
@@ -375,6 +407,7 @@
     { re: /\bprefer\w* (first )?name\b|\bnick ?name\b|\bgoes by\b|\bknown as\b/, max: 60, not: NOT_SELF, name: true, value: (p) => p.preferredName || p.firstName },
     { re: /\bfirst ?name\b|\bgiven ?name\b|\bforename\b/, ac: ['given-name'], max: 60, not: NOT_OWN_NAME, name: true, value: (p) => p.firstName },
     { re: /\blast ?name\b|\bsurname\b|\bfamily ?name\b/, ac: ['family-name'], max: 60, not: NOT_OWN_NAME, name: true, value: (p) => p.lastName },
+    // Also the legal name typed under Tesla's agreements (the user's call); the agreement boxes themselves are never ticked.
     { re: /^(your |full |legal |candidate |applicant )?(full )?(legal )?name$/, ac: ['name'], max: 40, not: NOT_OWN_NAME, name: true, value: (p) => [p.firstName, p.lastName].filter(Boolean).join(' ') },
     { re: /\be[ -]?mail\b/, ac: ['email'], type: 'email', max: 80, not: NOT_SELF, same: true, value: (p) => p.email },
     { re: /\b(phone|mobile|cell|cellular|telephone)\b/, ac: ['tel', 'tel-national'], type: 'tel', max: 60, not: NOT_PHONE, value: phoneValue },
@@ -439,6 +472,10 @@
     { re: /\b(relevant )?course ?work\b|\brelevant (courses|classes)\b|\bcourses (you'?ve|you have) (taken|completed)\b/, max: 120, kinds: ['text', 'textarea'], value: (p) => p.relevantCoursework },
     { re: /\bwhich (term|season|semester|session|cohort)\b|\b(internship|co-?op) (term|season|session|period|cohort)\b|\bterm of interest\b|\b(term|season|semester) (are you |you are )?(applying|interested|available)\b|^term$/, max: 120, kinds: YESNO_KINDS, value: (p) => p.internshipTerm },
     { re: /\bavailable (until|through)\b|\b(internship|availability) end( date)?\b|\bend date of (your )?availability\b|\blatest (possible )?end date\b/, max: 100, kinds: ['text'], value: (p) => p.availableUntil },
+    // Tesla asks how many months you're free, and for your availability or notice period. A notice period alone is about
+    // leaving a job, so it's left.
+    { re: /\bhow many months\b[^?]*\bavailable\b/, max: 250, kinds: ['select', 'radio'], value: monthsAvailable, pick: monthsPick },
+    { re: /\bavailab\w*\b[^?]{0,20}\bnotice period\b/, max: 100, kinds: ['select', 'radio'], value: daysToStart, pick: startPick },
 
     { re: /\byears of (\w+ )?experience\b|\bhow many years\b/, max: 70, not: /\b(with|using|in)\b/, value: (p) => p.yearsExperience },
     { re: /\bsponsor\w*/, max: 250, yesno: true, countryCheck: true, kinds: YESNO_KINDS, clean: sponsorText, only: isSponsorQuestion, value: sponsorQuestion },
@@ -947,6 +984,7 @@
       if (rule.countryCheck && !countryOk(label, p)) return null; // asks about a different country: leave it
       const res = { value: String(v).trim(), yesno: rule.yesno ? yn(String(v)) : null, rule };
       if (rule.auth) { res.temp = tempStatus(p); res.details = p.workAuthDetails || ''; } // which Yes (authYes)
+      if (rule.pick) res.pick = (options) => rule.pick(v, options);
       return res;
     }
     return null;
@@ -1342,6 +1380,44 @@
     return null;
   }
 
+  /* ---------- Tesla ---------- */
+
+  // Tesla's date boxes are read-only: they show the day picked in the calendar beside them, which is on the page even
+  // while it's closed, and nothing typed or set. So the fill presses its arrows to the month, then the day. (Claude did
+  // the same by hand, a click for every month up to a graduation years away.)
+  const TESLA_DATE = 'input.tds-form-input-date[readonly]';
+  async function pickDay(el, iso) {
+    const cal = el.closest('.tds-form-input') && el.closest('.tds-form-input').querySelector('.tds-date-picker');
+    const [y, m, d] = iso.split('-').map(Number);
+    const shown = () => { const l = cal.querySelector('.tds-date-picker-month label'); return l && whenOf(l.textContent); }; // "June 2027"
+    for (let i = 0; cal && i < 240; i++) {
+      const at = shown();
+      if (at == null) return false;
+      if (at === y * 12 + m) {
+        const day = [...cal.querySelectorAll('button.tds-day:not(.tds-day--not-this-month)')].find((b) => Number(b.textContent) === d);
+        if (!day || day.disabled) return false;
+        day.click();
+        await settle();
+        return !!(await waitFor(() => toISODate(el.value, 'date') === iso, 1000));
+      }
+      const arrows = cal.querySelectorAll('.tds-date-picker-month button');
+      if (arrows.length < 2) return false;
+      arrows[at < y * 12 + m ? arrows.length - 1 : 0].click();
+      await settle();
+      if (shown() === at && !(await waitFor(() => shown() !== at, 1000))) return false;
+    }
+    return false;
+  }
+
+  async function fillTeslaDate(el, p, counters, stats) {
+    const raw = rawLabel(el);
+    if (hasValue(el)) { notePrefilled(stats, raw, el.value); return; }
+    const res = answerFor(p, labelFor(el), [], el, 'text', counters);
+    const want = res && !res.pick && !res.yesno ? toISODate(res.value, 'date') : null;
+    if (want && await pickDay(el, want)) noteFilled(el, stats, raw, el.value);
+    else noteLeft(el, stats, raw, 'date', { note: 'takes only a day picked in its calendar', required: isRequired(el, raw) });
+  }
+
   /* ---------- Work descriptions copied from the resume ---------- */
 
   // Workday's "Autofill with Resume" reads the uploaded PDF and copies each job's description into a box.
@@ -1515,14 +1591,15 @@
   }
   // Likewise a phone box whose placeholder is the format ("xxx xxx xxxx" on Paycom, beside its own +1 country list,
   // where "+1..." typed into the box would carry the country code twice). null: no such placeholder, or a number
-  // from another country.
+  // from another country. An example number in the US form, "(201) ...", is the same thing (Tesla, beside its own "+1").
   const PHONE_MASK = /^[\s().-]*(?:[x9][\s().-]*){10}$/i;
+  const PHONE_EXAMPLE = /^\(\d{3}\) ?\d{3}-\d{4}$/;
   function maskedPhone(phone, placeholder) {
     const ph = String(placeholder || '').trim();
-    const d = PHONE_MASK.test(ph) && phoneDigits(phone);
+    const d = (PHONE_MASK.test(ph) || PHONE_EXAMPLE.test(ph)) && phoneDigits(phone);
     if (!d) return null;
     let i = 0;
-    return ph.replace(/[x9]/gi, () => d[i++]);
+    return ph.replace(PHONE_EXAMPLE.test(ph) ? /\d/g : /[x9]/gi, () => d[i++]);
   }
 
   // A list labeled only with a prompt ("Make a Selection": Paycom's race list, under its Ethnicity list) asks what
@@ -2609,6 +2686,10 @@
     for (const radios of groups.values()) fillRadioGroup(radios, p, counters, stats);
     for (const boxes of checkGroups.values()) fillCheckboxGroup(boxes, p, counters, stats);
     for (const g of deepQuery(document, '[role="radiogroup"]')) await fillPillGroup(g, p, counters, stats);
+
+    // Tesla's dates, after the questions: its graduation date shows only once you've said you're a student.
+    await settle();
+    for (const el of deepQuery(document, TESLA_DATE)) if (isVisible(el)) await fillTeslaDate(el, p, counters, stats);
 
     // Second pass: custom dropdowns, one at a time. Ones with no answer in your profile aren't even opened.
     // Once the queue is done, the locked SuccessFactors lists that have opened up since join it.
