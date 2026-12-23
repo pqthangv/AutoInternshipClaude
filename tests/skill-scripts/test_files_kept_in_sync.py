@@ -48,6 +48,13 @@ class FilesKeptInSync(unittest.TestCase):
                 with self.subTest(match=pattern):
                     self.assertTrue(covered(re.match(r'https://([^/]+)/', pattern).group(1)), 'add its host to host_permissions')
 
+    def test_ukg_job_boards_match_in_both_spellings(self):
+        # Chrome compares a pattern's path letter for letter, and job lists link to UKG as /JobBoard/ and /jobboard/.
+        found = MANIFEST['content_scripts'][0]['matches']
+        for pattern in [m for m in found if '/JobBoard/' in m]:
+            with self.subTest(match=pattern):
+                self.assertIn(pattern.replace('/JobBoard/', '/jobboard/'), found)
+
     def test_privacy_policy_names_every_site(self):
         policy = text(EXTENSION / 'PRIVACY.md')
         for h in MANIFEST['host_permissions']:

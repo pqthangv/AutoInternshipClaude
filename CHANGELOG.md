@@ -3,9 +3,12 @@
 Covers the extension and both Claude skills; lines starting with "Extension:" are about the extension. The Chrome Web Store can skip versions. Downloads: [releases](https://github.com/pqthangv/AutoInternshipClaude/releases).
 
 ## Unreleased
-- Extension: fills UKG (UltiPro) forms.
+Nothing yet.
+
+## 1.2.0 - 2026-12-22
+- Extension: fills UKG (UltiPro) and Tesla forms.
 - Extension: answers No to working "without restrictions" when you're on a visa.
-- Reads UKG postings without the browser.
+- UKG: reads postings without the browser, starts forms when you sign in.
 
 ## 1.1.25 - 2026-12-21
 - One Chrome tab per application.

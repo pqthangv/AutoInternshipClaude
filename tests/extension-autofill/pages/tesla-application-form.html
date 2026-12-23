@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tesla application form</title>
+<link rel="stylesheet" href="test-page.css">
+</head>
+<body>
+<!-- Tests: Tesla's form, its steps on one page. A date box is read-only and shows only the day picked in its calendar,
+     which is on the page while closed: the page puts back anything typed or set. The graduation date shows once you've
+     said you're a student, and here lies before the calendar's month. Lists of lengths of time get the months between
+     the profile's two dates and the time left until the first. A question's label points at an id nothing has. The
+     agreement boxes are never ticked, but the legal name under them is typed; the CAPTCHA's hidden boxes are never listed. -->
+<h1>Job Application</h1>
+<h2>Personal Information</h2>
+<div class="row"><label for="first">Legal First Name</label><input id="first" name="personal.firstName" required></div>
+<div class="row"><label for="phone">Phone Number</label><span>+1</span><input type="tel" id="phone" placeholder="(321) 000-0000" required></div>
+<div class="row"><label for="phone-type">Contact Phone Type</label>
+  <select id="phone-type" name="personal.phoneType" required><option value="">- Select type -</option><option value="mobile">Mobile</option><option value="landline">Landline</option></select></div>
+<div class="row"><label for="country">Country/Region of Residence</label>
+  <select id="country" name="personal.country" required><option value="">- Select country/region -</option><option value="CA">Canada</option><option value="US">United States</option></select></div>
+
+<h2>Work Experience</h2>
+<div class="row"><label for="start">When would you be available to start with us?</label><div class="tds-form-input" data-calendar="start"></div></div>
+<div class="row"><label for="visit">Which day would you like to visit us?</label><div class="tds-form-input" data-calendar="visit"></div></div>
+<div class="row"><label for="months">How many months would you be available? Ours last three months or more.</label>
+  <select id="months" required><option value="">- Select -</option><option value="1_month">1 month</option><option value="2_months">2 months</option><option value="3_months">3 months</option><option value="4_months">4 months</option><option value="7_months_or_more">7 months or more</option></select></div>
+<div class="row"><label for="months-ranges">How many months in a row are you available?</label>
+  <select id="months-ranges"><option value="">- Select -</option><option>Less than 3 months</option><option>3-6 months</option><option>More than 6 months</option></select></div>
+
+<h2>Legal Acknowledgment</h2>
+<div class="row"><label for="notice">Your availability / notice period</label>
+  <select id="notice" required><option value="">- Select -</option><option>Immediately</option><option>In 1-2 weeks</option><option>In 3-4 weeks</option><option>In 5-12 weeks</option><option value="12_weeks_or_more">More than 12 weeks</option></select></div>
+<div class="row"><label for="leaving">Notice period at your current job</label>
+  <select id="leaving"><option value="">- Select -</option><option>2 weeks</option><option>More than 2 weeks</option></select></div>
+<div class="row"><label for="q-sponsor">Will you need Northwind Labs to sponsor a visa, now or later?</label>
+  <div><div><input type="radio" id="q-sponsor_yes" name="sponsor" value="yes"><div><label for="q-sponsor_yes">Yes</label></div></div><div><input type="radio" id="q-sponsor_no" name="sponsor" value="no"><div><label for="q-sponsor_no">No</label></div></div></div></div>
+<div class="row"><label for="q-student">Are you a university student? Interns here stay enrolled all summer.</label>
+  <div><div><input type="radio" id="q-student_yes" name="student" value="yes"><div><label for="q-student_yes">Yes</label></div></div><div><input type="radio" id="q-student_no" name="student" value="no"><div><label for="q-student_no">No</label></div></div></div></div>
+<div class="row" id="graduation-row" style="display:none"><label for="graduation">Students only: the anticipated graduation date on your school records</label><div class="tds-form-input" data-calendar="graduation"></div></div>
+<div class="row"><input type="checkbox" id="agree" name="legal.acknowledgment" required><label class="inline" for="agree">I agree to everything written above.</label></div>
+<div class="row"><input type="checkbox" id="arbitration" name="legal.arbitration" required><label class="inline" for="arbitration">I accept the made-up Arbitration Agreement.</label></div>
+<div class="row"><label for="signed">Legal Name</label><input id="signed" name="legal.legalAcknowledgmentName" required></div>
+
+<h2>Equal Employee Opportunities Disclosure</h2>
+<div class="row"><label for="veteran">Veteran Status</label>
+  <select id="veteran" required><option value="">- Select an option -</option><option>I am not a protected veteran</option><option>I am a protected veteran</option><option>I choose not to disclose</option></select></div>
+<div class="row"><label for="race">Race/Ethnicity</label>
+  <select id="race" required><option value="">- Select an option -</option><option>Hispanic or Latino</option><option>White</option><option>Black</option><option>Asian</option><option>Native American or Alaskan Native</option><option>Native Hawaiian or other Pacific Islander</option><option>Two or more races</option><option>I choose not to disclose</option></select></div>
+<textarea id="h-captcha-response" name="h-captcha-response" style="display:none"></textarea>
+
+<script>
+  const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const name = (y, m) => `${MONTHS[((m % 12) + 12) % 12]} ${y + Math.floor(m / 12)}`;
+  // Every calendar opens on December 2098. Redrawn a moment after each press, as a page's own scripts do.
+  for (const box of document.querySelectorAll('[data-calendar]')) {
+    let y = 2098; let m = 11; let picked = '';
+    box.innerHTML = `<input class="tds-form-input-text tds-form-input-date" id="${box.dataset.calendar}" readonly required placeholder="December 22, 2098">`
+      + '<button type="button" aria-label="Calendar">+</button><div role="tooltip" style="display:none"><div class="tds-date-picker"></div></div>';
+    const input = box.querySelector('input');
+    const draw = () => {
+      input.value = picked;
+      const first = new Date(y, m, 1).getDay(); const days = new Date(y, m + 1, 0).getDate(); const before = new Date(y, m, 0).getDate();
+      const cells = Array.from({ length: 42 }, (_, i) => { const n = i - first + 1; const other = n < 1 || n > days;
+        return `<button type="button" class="tds-day${other ? ' tds-day--not-this-month' : ''}"><span>${n < 1 ? before + n : n > days ? n - days : n}</span></button>`; });
+      box.querySelector('.tds-date-picker').innerHTML = `<div class="tds-date-picker-month"><button type="button" aria-label="${name(y, m - 1)}">&lt;</button><label>${name(y, m)}</label><button type="button" aria-label="${name(y, m + 1)}">&gt;</button></div><div>${cells.join('')}</div>`;
+      const [back, next] = box.querySelectorAll('.tds-date-picker-month button');
+      const go = (by) => () => { m += by; y += Math.floor(m / 12); m = ((m % 12) + 12) % 12; Promise.resolve().then(draw); };
+      back.onclick = go(-1); next.onclick = go(1);
+      for (const b of box.querySelectorAll('.tds-day:not(.tds-day--not-this-month)')) b.onclick = () => { picked = `${MONTHS[m]} ${b.textContent}, ${y}`; Promise.resolve().then(draw); };
+    };
+    input.addEventListener('input', draw);
+    draw();
+  }
+  document.getElementById('q-student_yes').addEventListener('change', () => Promise.resolve().then(() => { document.getElementById('graduation-row').style.display = ''; }));
+</script>
+
+<script type="application/json" id="expected">
+{
+  "profile": {
+    "phone": "+11230000000", "availableFrom": "June 10, 2099", "availableUntil": "September 20, 2099", "needsSponsorship": "no",
+    "savedAnswers": [{ "match": "anticipated graduation date", "answer": "June 5, 2098" }]
+  },
+  "values": {
+    "#first": "Alex",
+    "#phone": "(123) 000-0000",
+    "#phone-type": "- Select type -",
+    "#country": "United States",
+    "#start": "June 10, 2099",
+    "#visit": "",
+    "#months": "3 months",
+    "#months-ranges": "3-6 months",
+    "#notice": "More than 12 weeks",
+    "#leaving": "- Select -",
+    "radio:sponsor": "no",
+    "radio:student": "yes",
+    "#graduation": "June 5, 2098",
+    "checked:#agree": false,
+    "checked:#arbitration": false,
+    "#signed": "Alex Johnson",
+    "#veteran": "I am not a protected veteran",
+    "#race": "Asian",
+    "#h-captcha-response": ""
+  },
+  "left": ["Contact Phone Type", "Which day would you like to visit us?", "Notice period at your current job", "I agree to everything", "Arbitration Agreement"],
+  "notLeft": ["When would you be available", "anticipated graduation date", "How many months", "captcha", "Your availability", "Legal Name"]
+}
+</script>
+</body>
+</html>
