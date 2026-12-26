@@ -3,6 +3,9 @@
 Covers the extension and both Claude skills; lines starting with "Extension:" are about the extension. The Chrome Web Store can skip versions. Downloads: [releases](https://github.com/pqthangv/AutoInternshipClaude/releases).
 
 ## Unreleased
+Nothing yet.
+
+## 1.2.1 - 2026-12-26
 - Extension: fills ADP, IBM, Siemens, Millennium, isolved Hire, TriNet Hire and ClearCompany forms.
 - Extension: full-time start dates use the month after you graduate.
 - Reads ADP postings without opening the browser.
