@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Eightfold lists and calendars</title>
+<link rel="stylesheet" href="test-page.css">
+</head>
+<body>
+<!-- Tests: an Eightfold form on the company's own address. A list is an <input role="combobox"> that names its listbox
+     and shows the choice only as its value. A date box that opens a calendar also calls itself a combobox: it's left and
+     nothing is typed into it, even for a graduation date the profile has (a calendar box takes a day). The long question about your
+     university is answered from its first sentence. The site's own search box is skipped. Work authorization in other
+     countries is never answered from the profile's own country, and a list of kinds of status gets the one that fits a
+     student visa, never the citizen's. -->
+<h1>Application for a Contoso internship</h1>
+<div class="row"><label id="l0">Career site search</label><input role="combobox" id="site-search" aria-labelledby="l0"></div>
+<div class="row"><label for="c1">First name</label><input id="c1"></div>
+<div class="row"><label id="l1">Country</label><div class="wrap"><div><input role="combobox" id="input-1" aria-controls="list-1" aria-labelledby="l1" placeholder="Select" aria-required="true"></div></div></div>
+<div class="row"><label id="l2">Enter the name of the university where you're enrolled now. If it isn't listed, choose "Another school".</label><div class="wrap"><div><input role="combobox" id="input-2" aria-controls="list-2" aria-labelledby="l2" placeholder="Select"></div></div></div>
+<div class="row"><label for="c2">Please provide your student ID at the university you attend</label><input id="c2"></div>
+<div class="row"><label id="l3">What is your expected graduation year?</label><div class="wrap"><div><input role="combobox" id="input-3" aria-controls="list-3" aria-labelledby="l3" placeholder="Select"></div></div></div>
+<div class="row"><label id="l4" for="date-1">What is your expected graduation date?</label><div><label for="date-1">Select date</label><input role="combobox" aria-haspopup="dialog" aria-label="Select date" id="date-1" aria-labelledby="l4" placeholder="Select date" aria-required="true"></div></div>
+<div class="row"><fieldset><legend>Are you also eligible to work in any other country where Contoso has an office?</legend>
+  <div role="group"><label class="inline"><input type="checkbox" name="places" id="place-1"> Canada</label><label class="inline"><input type="checkbox" name="places" id="place-2"> Japan</label><label class="inline"><input type="checkbox" name="places" id="place-3"> United States</label></div></fieldset></div>
+<div class="row"><label id="l6">Right to work: which of these describes you best?</label><div class="wrap"><div><input role="combobox" id="input-4" aria-controls="list-4" aria-labelledby="l6" placeholder="Select"></div></div></div>
+<div class="row"><label id="l5" for="date-2">When does your next term begin?</label><div><input role="combobox" aria-haspopup="dialog" aria-label="Select date" id="date-2" aria-labelledby="l5" value="Sep 20, 2027"></div></div>
+<script>
+const LISTS = { 1: ['Canada', 'United Kingdom', 'United States'], 2: ['Another school', 'Northwind University', 'Northwind University Law School'], 3: ['2029', '2030', '2031'], 4: ['I am a citizen or permanent resident', 'I am authorized to work on a temporary visa', 'I need sponsorship to work here'] };
+for (const [n, choices] of Object.entries(LISTS)) {
+  const input = document.getElementById(`input-${n}`);
+  const draw = () => {
+    let list = document.getElementById(`list-${n}`);
+    if (list) list.remove();
+    list = document.createElement('ul');
+    list.id = `list-${n}`;
+    list.className = 'options';
+    list.setAttribute('role', 'listbox');
+    for (const c of choices.filter((x) => x.toLowerCase().includes(input.value.toLowerCase()))) {
+      const li = document.createElement('li');
+      li.setAttribute('role', 'option');
+      li.textContent = c;
+      li.addEventListener('click', () => { input.value = c; list.remove(); });
+      list.append(li);
+    }
+    document.body.append(list);
+  };
+  input.closest('.wrap').addEventListener('click', () => { if (!document.getElementById(`list-${n}`)) draw(); });
+  input.addEventListener('input', draw);
+  input.addEventListener('keydown', (e) => { const l = document.getElementById(`list-${n}`); if (e.key === 'Escape' && l) l.remove(); });
+}
+window.typed = 0;
+document.getElementById('date-1').addEventListener('input', () => { document.getElementById('touched').textContent = 'typed'; });
+</script>
+<span id="touched"></span>
+<script type="application/json" id="expected">
+{
+  "values": {
+    "#site-search": "",
+    "#c1": "Alex",
+    "#c2": "",
+    "#input-1": "United States",
+    "#input-2": "Northwind University",
+    "#input-3": "2030",
+    "#input-4": "I am authorized to work on a temporary visa",
+    "checked:#place-1": false,
+    "checked:#place-2": false,
+    "checked:#place-3": false,
+    "#date-1": "",
+    "text:#touched": ""
+  },
+  "left": ["What is your expected graduation date?", "Are you also eligible to work in any other country"],
+  "notLeft": ["search", "When does your next term begin?"],
+  "alreadyFilled": { "When does your next term begin?": "Sep 20, 2027" }
+}
+</script>
+</body>
+</html>

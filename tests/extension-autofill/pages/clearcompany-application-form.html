@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ClearCompany application form</title>
+<link rel="stylesheet" href="test-page.css">
+</head>
+<body>
+<!-- Tests: ClearCompany's form. Every text box has the same name ("StringKey"), so only its label says what it is. A radio
+     group's question is a plain <span> before the choices. The Source list starts on the question itself, which is no
+     answer. The graduation list offers terms ("2030 Spring"). A typed signature takes the full name; the agreement box and
+     questions the profile doesn't answer are left. -->
+<h1>Fabrikam internship</h1>
+<div class="row"><label for="f1" class="field-title">First Name <span>*</span></label><div><input id="f1" name="StringKey" required></div></div>
+<div class="row"><label for="f2" class="field-title">Preferred First Name <span>*</span></label><div><input id="f2" name="StringKey" required></div></div>
+<div class="row"><label for="f3" class="field-title">Primary Phone Number <span>*</span></label><div><input id="f3" name="StringKey" required></div></div>
+<div class="row"><label for="f4" class="field-title">Street Address 1 <span>*</span></label><div><input id="f4" name="StringKey" required></div></div>
+<div class="row"><label for="f5" class="field-title">State or Province <span>*</span></label><div><select id="f5" required><option></option><option>Alabama</option><option>Illinois</option></select></div></div>
+<div class="row"><label for="f6" class="field-title">Country <span>*</span></label><div><select id="f6" required><option></option><option>CANADA</option><option>UNITED STATES</option></select></div></div>
+<div class="row"><label for="f7" class="field-title">Source <span>*</span></label><div><select id="f7" required><option>How did you hear about this job?</option><option>Billboard</option><option>Employee of Fabrikam</option><option>Indeed</option><option>Other</option></select></div></div>
+<div class="row"><span class="field-title">Will you require sponsorship for a work visa in the future? <span>*</span></span>
+  <div><div class="option-holder"><div><label class="inline"><input type="radio" name="q1-0"> Yes</label></div><div></div><div><label class="inline"><input type="radio" name="q1-0" id="q1-no"> No</label></div></div></div></div>
+<div class="row"><span class="field-title">Gender <span>*</span></span>
+  <div><div class="option-holder"><div><label class="inline"><input type="radio" name="q2-0" value="none"> I'd rather not say</label></div><div><label class="inline"><input type="radio" name="q2-0" value="Female"> Female</label></div><div><label class="inline"><input type="radio" name="q2-0" value="Male"> Male</label></div></div></div></div>
+<div class="row"><span class="field-title">Which team interests you most? <span>*</span></span>
+  <div><div class="option-holder"><div><label class="inline"><input type="radio" name="q3-0" value="a"> Research</label></div><div><label class="inline"><input type="radio" name="q3-0" value="b"> Sales</label></div></div></div></div>
+<div class="row"><label for="f8" class="field-title">School or Institution <span>*</span></label><div><input id="f8" name="StringKey" required></div></div>
+<div class="row"><label for="f9" class="field-title">Graduation Date <span>*</span></label><div><select id="f9" required><option></option><option>2029 Fall</option><option>2030 Spring</option><option>2030 Fall</option></select></div></div>
+<div class="row"><label for="f10" class="field-title">First and Last Name <span>*</span></label><div><input id="f10" name="StringKey" required></div></div>
+<div class="row"><span class="field-title">Confirm that you have read the notice. <span>*</span></span><div><label class="inline"><input type="checkbox" id="agree" name="q4-0"> I Agree</label></div></div>
+<script type="application/json" id="expected">
+{
+  "values": {
+    "#f1": "Alex",
+    "#f2": "Alex",
+    "#f3": "(123) 000-0000",
+    "#f4": "100 Main Street",
+    "#f5": "Illinois",
+    "#f6": "UNITED STATES",
+    "#f7": "Indeed",
+    "radio:q1-0": "on",
+    "checked:#q1-no": false,
+    "radio:q2-0": "Female",
+    "radio:q3-0": "",
+    "#f8": "Northwind University",
+    "#f9": "2030 Spring",
+    "#f10": "Alex Johnson",
+    "checked:#agree": false
+  },
+  "left": ["Which team interests you most?", "I Agree"],
+  "notLeft": ["Source", "Graduation Date"]
+}
+</script>
+</body>
+</html>

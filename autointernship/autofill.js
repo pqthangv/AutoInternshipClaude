@@ -130,6 +130,32 @@
     return at.length > 0 && at.every((w) => w != null && w > today);
   }
 
+  // A question about when full-time work can start (IBM's asks for a month and year) isn't about the internship: a student
+  // can start the month after graduating (the user's rule), not on the internship's first day.
+  function fullTimeStart(p, label) {
+    if (!stillStudying(p)) return p.availableFrom || p.startDate;
+    const grad = p.expectedGraduation || ((p.education || [])[0] || {}).end || '';
+    const at = MONTH_RE.test(grad) ? whenOf(grad) : null; // year * 12 + month, so also the next month counted from 0
+    if (at == null) return null;
+    const month = MONTHS[at % 12];
+    const year = Math.floor(at / 12);
+    return /\bmonth ?(\/|and|&) ?year\b|\bmm ?\/ ?yy/.test(label) ? `${month} ${year}` : `${month} 1, ${year}`;
+  }
+
+  // ADP Workforce Now asks for a number and, in buttons beside it, whether it's by the hour or the year. Your answer is
+  // one text ("25 per hour"): its unit picks the button, and a range or a text with no unit leaves both.
+  const PER_HOUR = /\b(hour(ly)?|hr|h)\b/i;
+  const PER_YEAR = /\b(year(ly)?|yr|annum|annual(ly)?)\b/i;
+  const payUnit = (p) => (PER_HOUR.test(p.salary) !== PER_YEAR.test(p.salary) ? (PER_HOUR.test(p.salary) ? 'hour' : 'year') : null);
+  const payUnitPick = (unit, options) => {
+    const of = (re) => options.find((o) => re.test(o.text));
+    return of(PER_HOUR) && of(PER_YEAR) ? of(unit === 'hour' ? PER_HOUR : PER_YEAR) : null;
+  };
+  const payNumber = (p) => {
+    const n = String(p.salary || '').replace(/(\d),(?=\d{3}\b)/g, '$1').match(/\d+(\.\d+)?/g) || [];
+    return n.length === 1 && payUnit(p) ? n[0] : null;
+  };
+
   // Greenhouse's education section, the only place its date boxes are a school's dates (see the rules).
   const EDU_SECTION = '[class*="education"]';
   // For rules matched only by a box's name or id (rule.hint), never by its label.
@@ -357,7 +383,55 @@
   // numbers for ids): only the heading of the section they're in does ("Previous Employment", "Education"). A job's
   // City and Country got your home ones.
   const SF_ENTRIES = /\b(employment|work|job|professional) (experience|history)\b|\b(previous|prior|past) (employment|employers?|jobs?|positions?|experience)\b|\beducation\b/;
+  // Avature's tables of jobs and schools (IBM, Siemens) number each box "<table>-<column>-<row>" and label it plainly
+  // ("Start Date", "Location"), so whose date it is shows only in the row's other labels: a row
+  // with a Company box is a job, one with a School box a school. A job's Location got your home city.
+  const AVATURE_CELL = /^(\d+)-\d+-(\d+)$/;
+  function avatureRow(el) {
+    const m = AVATURE_CELL.exec(el.id || '');
+    if (!m) return null;
+    const table = [...document.querySelectorAll(`input[id^="${m[1]}-"], select[id^="${m[1]}-"], textarea[id^="${m[1]}-"]`)]
+      .map((c) => ({ c, row: (AVATURE_CELL.exec(c.id) || [])[2] })).filter((x) => x.row);
+    const cells = table.filter((x) => x.row === m[2]).map((x) => x.c);
+    const find = (re) => cells.find((c) => re.test(labelFor(c)));
+    const company = find(/^(company|employer)( name)?$/);
+    const name = company || find(/^(university|school|college|institution)( name)?$/);
+    if (!name) return null;
+    const rows = [...new Set(table.filter((x) => isVisible(x.c)).map((x) => x.row))];
+    return { kind: company ? 'work' : 'education', name, title: find(/^(job |position )?title$/), at: rows.indexOf(m[2]) };
+  }
+  // The profile's entry for a row: the one its Company or School box names, or, while that box is empty, the one in
+  // the same place. A name that fits no entry, or two, gets null: the site may have filled the row from a resume.
+  function avatureEntry(p, row) {
+    const list = p[row.kind] || [];
+    const name = norm(row.name.value);
+    if (!name) return list[row.at] || null;
+    let fits = list.filter((e) => e && sim(name, norm(row.kind === 'work' ? e.company : e.school)) >= 0.85);
+    if (fits.length > 1 && row.title && row.title.value) fits = fits.filter((e) => norm(e.title) === norm(row.title.value));
+    return fits.length === 1 ? fits[0] : null;
+  }
+  // undefined: not such a box. null: one with no answer in the profile, left for Claude.
+  function avatureAnswer(p, label, el) {
+    const asks = [/^start date$/, /^end date$/, /^location$/, /^is (this )?(your )?current (position|job|study)\??$/, /^completed\??$/, /^type of degree$/];
+    const ask = asks.findIndex((re) => re.test(label));
+    const row = ask < 0 ? null : avatureRow(el);
+    if (!row) return undefined;
+    const e = avatureEntry(p, row);
+    if (!e) return null;
+    const school = row.kind === 'education';
+    const end = e.end || (school && p.expectedGraduation) || '';
+    const now = new Date();
+    const ends = whenOf(end);
+    const current = /^(present|current|now)\b/.test(norm(end)) || (ends != null && ends > now.getFullYear() * 12 + now.getMonth() + 1);
+    const known = current || ends != null;
+    const answer = (value, yesno = null) => (value ? { value: String(value).trim(), yesno, lead: null, rule: null } : null);
+    const yes = (b) => (known ? answer(b ? 'yes' : 'no', b ? 'yes' : 'no') : null);
+    return [() => answer(e.start), () => answer(ends != null && end), () => answer(!school && e.location), () => yes(current),
+      () => yes(!current), () => answer(school && e.degree)][ask]();
+  }
+
   function inEntry(label, hints, el) {
+    if (avatureRow(el)) return true;
     const name = el.getAttribute('name') || el.id || '';
     if (ICIMS_FIELD.test(name)) return !ICIMS_ADDRESS.test(name);
     const section = el.closest('.rcmFormSection');
@@ -404,7 +478,9 @@
   // does that for a box that isn't a name (your email).
   const RULES = [
     { re: BOTH_NAMES, max: 60, not: NOT_OWN_NAME, name: true, value: bothNames },
-    { re: /\bprefer\w* (first )?name\b|\bnick ?name\b|\bgoes by\b|\bknown as\b/, max: 60, not: NOT_SELF, name: true, value: (p) => p.preferredName || p.firstName },
+    { re: /\bprefer\w* (first )?name\b|\bnick ?name\b|\bgoes by\b|\bknown as\b/, max: 60, not: NOT_SELF, name: true,
+      // "Leave blank if you don't have one" (ADP) means it.
+      value: (p, label) => p.preferredName || (/\bleave (it |this |this field )?blank\b/.test(label) ? '' : p.firstName) },
     { re: /\bfirst ?name\b|\bgiven ?name\b|\bforename\b/, ac: ['given-name'], max: 60, not: NOT_OWN_NAME, name: true, value: (p) => p.firstName },
     { re: /\blast ?name\b|\bsurname\b|\bfamily ?name\b/, ac: ['family-name'], max: 60, not: NOT_OWN_NAME, name: true, value: (p) => p.lastName },
     // Also the legal name typed under Tesla's agreements (the user's call); the agreement boxes themselves are never ticked.
@@ -432,16 +508,22 @@
     { re: /\bstreet\b|^address( line)? ?1$|^(home |mailing |street |current )?address$/, hint: /\baddress line ?1$|\bstreet( address)?$|^address$/, ac: ['address-line1', 'street-address'], max: 40, not: /\b(e[ -]?mail|ip|web|url|line ?2|address ?2|apartment|apt|suite|city|state|zip|postal|country)\b/, home: true, value: (p) => p.street },
 
     { re: /\b(current|present|most recent|latest) (company|employer|organi[sz]ation)\b|^org$/, max: 60, not: /\b(refer\w*|previous|former|desired|why)\b/, value: W0('company') },
-    { re: /\b(current|present|most recent|latest) (job )?(title|position|role)\b/, max: 60, value: W0('title') },
+    // One box for the current or last job title, on Siemens
+    { re: /\b(current|present|most recent|latest)( ?\/ ?(last|previous|most recent))? (job )?(title|position|role)\b/, max: 60, not: /^is\b/, value: W0('title') },
     // Generic company/title fields take your jobs in order: the first one gets your most recent job, and so on.
     { key: 'work.company', re: /^(company|employer|organi[sz]ation)( name)?$/, hint: /\b(company|employer)( name)?$/, max: 40, idx: 'work', field: 'company' },
     { key: 'work.title', re: /^(job |position )?title$|^position( title)?$|^role$/, hint: /\b(job|position) title$/, max: 40, idx: 'work', field: 'title' },
 
     { key: 'edu.type', re: /\b(institution|school) type\b|\btype of (institution|school)\b/, max: 40, kinds: ['select'], idx: 'education', part: schoolType },
     { key: 'edu.school', re: /\b(school|university|college|institution)( name)?\b/, max: 50, not: /\b(high school|secondary|year|date|degree|major|gpa|did you|have you|do you|are you|will you|return\w*|enrolled|(institution|school) type)\b/, idx: 'education', field: 'school' },
-    { key: 'edu.degree', re: /\bdegree\b|\bqualification\b/, max: 40, not: /\b(field|subject|major|discipline|area|do you|have you|minimum|require\w*|year|date)\b/, idx: 'education', field: 'degree', degree: true },
+    // Long questions for the university you attend or finished at (IBM, Millennium), too long for the school rule: your
+    // first school. Only the first sentence counts; what follows says what to do when a school isn't listed.
+    { re: /\b(select|provide|enter|indicate|name)\b[^?.]*\b(university|college|institution|school)\b[^?.]*\b(attend\w*|graduated|completed|enrolled)\b/, max: 200,
+      clean: (l) => sentencesOf(l)[0] || l, only: (l) => !/\b(country|state|city|located|location|years?|date|when|gpa|majors?|minors?|high school|id|number|e-?mail|address|phone|website|professors?|advis[eo]rs?|references?|clubs?|courses?)\b/.test(sentencesOf(l)[0] || l),
+      value: (p) => ((p.education || [])[0] || {}).school },
+    { key: 'edu.degree', re: /\bdegree\b|\bqualification\b/, max: 40, not: /\b(speciali[sz]ation|field|subject|major|discipline|area|do you|have you|minimum|require\w*|year|date)\b/, idx: 'education', field: 'degree', degree: true },
     { key: 'edu.minor', re: /\bminor\b/, max: 40, not: /\b(under|age|18|are you|parent|guardian)\b/, idx: 'education', field: 'minor' },
-    { key: 'edu.field', re: /\bmajor\b|\bfield of study\b|\bdiscipline\b|\barea of study\b|\bconcentration\b|\bcourse of study\b|^subject$/, max: 50, idx: 'education', field: 'field' },
+    { key: 'edu.field', re: /\bmajor\b|\bfield of study\b|\bdiscipline\b|\barea of study\b|\bconcentration\b|\bcourse of study\b|^subject$|\bspeciali[sz]ation of degree\b/, max: 50, idx: 'education', field: 'field' },
     { key: 'edu.gpa', re: /\bgpa\b|\bgrade point\b/, max: 40, idx: 'education', field: 'gpa' },
     // Greenhouse asks for each school's dates in four boxes ("Start date month", "Start date year", "End date
     // month", "End date year"). Its work-history rows use the same labels, so these only apply inside the
@@ -468,6 +550,9 @@
     { re: /\b(class|academic|student) (standing|level|year)\b|\b(current )?year (in|of) (school|study|college|university|program)\b|\bclassification\b|\bcurrent (school |academic )?year\b|\bschool year\b|\bwhat year are you (currently )?(in|at)\b/, max: 80, kinds: YESNO_KINDS, value: (p) => p.classStanding },
     { re: /\b(are you|currently) (currently )?(enrolled|a (current )?(full[- ]time |part[- ]time )?(college |university )?student)\b|\benrolled (in|at)\b/, max: 250, yesno: true, kinds: YESNO_KINDS, value: (p) => yn(p.enrolled) },
     { re: DEGREE_HELD, max: 250, not: DEGREE_PENDING, yesno: true, kinds: YESNO_KINDS, value: (p) => (stillStudying(p) ? 'no' : null) },
+    // IBM opens its job and school tables on these two.
+    { re: /^do you have (any )?(past|previous|prior) (work|working|job|employment|professional) experience\??$/, max: 80, yesno: true, kinds: ['select', 'radio'], value: (p) => ((p.work || []).length ? 'yes' : null) },
+    { re: /^(have you |did you )?attend(ed)? (a )?(university|college)\b/, max: 80, yesno: true, kinds: ['select', 'radio'], value: (p) => ((p.education || []).length ? 'yes' : null) },
     { re: /\breturn(ing)? to (school|your studies|university|college|campus)\b|\bcontinu(e|ing) (your |with your )?(education|studies|degree)\b/, max: 250, yesno: true, kinds: YESNO_KINDS, value: (p) => yn(p.returningToSchool) },
     { re: /\b(relevant )?course ?work\b|\brelevant (courses|classes)\b|\bcourses (you'?ve|you have) (taken|completed)\b/, max: 120, kinds: ['text', 'textarea'], value: (p) => p.relevantCoursework },
     { re: /\bwhich (term|season|semester|session|cohort)\b|\b(internship|co-?op) (term|season|session|period|cohort)\b|\bterm of interest\b|\b(term|season|semester) (are you |you are )?(applying|interested|available)\b|^term$/, max: 120, kinds: YESNO_KINDS, value: (p) => p.internshipTerm },
@@ -478,8 +563,9 @@
     { re: /\bavailab\w*\b[^?]{0,20}\bnotice period\b/, max: 100, kinds: ['select', 'radio'], value: daysToStart, pick: startPick },
 
     { re: /\byears of (\w+ )?experience\b|\bhow many years\b/, max: 70, not: /\b(with|using|in)\b/, value: (p) => p.yearsExperience },
-    { re: /\bsponsor\w*/, max: 250, yesno: true, countryCheck: true, kinds: YESNO_KINDS, clean: sponsorText, only: isSponsorQuestion, value: sponsorQuestion },
-    { re: /\b(authori[sz]ed|eligible|permitted|entitled|legally able|allowed) to work\b|\b(work authori[sz]ation|authori[sz]ation to work)\b|\bright to work\b/, max: 250, not: SPONSOR_OUTSIDE_NOTE, yesno: true, countryCheck: true, auth: true, kinds: YESNO_KINDS, value: workAuthAnswer },
+    // A long notice after the question (IBM spells out whom it means) doesn't count toward the length.
+    { re: /\bsponsor\w*/, max: 250, yesno: true, countryCheck: true, kinds: YESNO_KINDS, clean: (l) => { const t = sponsorText(l); return t.length > 250 ? questionsOf(t).join(' ') : t; }, only: isSponsorQuestion, value: sponsorQuestion },
+    { re: /\b(authori[sz]ed|eligible|permitted|entitled|legally able|allowed) to work\b|\b(authori[sz]ed|eligible) for employment\b|\b(work authori[sz]ation|authori[sz]ation to work)\b|\bright to work\b/, max: 250, not: SPONSOR_OUTSIDE_NOTE, yesno: true, countryCheck: true, auth: true, kinds: YESNO_KINDS, value: workAuthAnswer },
     { re: AGE_18, max: 300, yesno: true, kinds: YESNO_KINDS, only: ageQuestion, value: (p) => yn(p.atLeast18) },
     { re: AGE_16, max: 300, yesno: true, kinds: YESNO_KINDS, only: ageQuestion16, value: (p) => (yn(p.atLeast18) === 'yes' ? 'yes' : null) },
     { re: GOVERNMENT, max: 300, not: GOVERNMENT_NOT, yesno: true, kinds: YESNO_KINDS, value: governmentAnswer },
@@ -488,7 +574,11 @@
     // themselves, so they keep the shorter exclusions ("Willing to relocate? If not, please explain").
     { re: /\brelocat\w*/, max: 200, not: /\b(assistance|package|benefit\w*|support|cost\w*|expenses?)\b/, yesno: true, kinds: ['select', 'radio'], value: (p) => yn(p.willingToRelocate) },
     { re: /\brelocat\w*/, max: 200, not: /\b(assistance|package|benefit\w*|support|cost\w*|expenses?|length|reasons?|why|which|how|explain|describe|preferred)\b/, yesno: true, kinds: ['text'], value: (p) => yn(p.willingToRelocate) },
+    { re: /\b(salary|pay|compensation)\b/, max: 120, kinds: ['radio'], value: payUnit, pick: payUnitPick },
+    { re: /\bcurrency\b/, max: 60, kinds: ['select'], value: (p) => (p.salary && COUNTRY_GROUPS[0].includes(norm(p.country)) ? 'USD' : null),
+      pick: (v, options) => options.find((o) => /\busd\b|\b(us|u\.s\.|united states) dollars?\b/.test(norm(o.text))) || null },
     { re: /\bsalary\b|\bcompensation\b|\bpay (expectations?|range|requirements?)\b|\b(desired|expected) (pay|rate)\b|\brate expectations?\b|\bhourly rate\b/, max: 120, not: /\b(current|previous|prior|last)\b/, kinds: ['text', 'textarea', 'select'], value: (p) => p.salary },
+    { re: /\b(start|begin|available)\b[^?]{0,40}\bfull[- ]time\b|\bfull[- ]time\b[^?]{0,40}\b(start|begin)\b/, max: 200, not: /\b(intern\w*|co-?op|summer|will you|can you|are you able|willing)\b/, kinds: ['text'], value: fullTimeStart },
     // Not a bare "start date": that label also appears in work-history rows.
     { re: /\bnotice period\b|\bearliest (possible )?start\b|\b(available|availability|desired|preferred|internship|anticipated) start( date)?\b|\bwhen (can|could) you (start|begin)\b|\bavailab\w* to (start|begin)\b|\bdate available\b/, max: 100, kinds: ['text', 'textarea'], value: (p) => p.availableFrom || p.startDate },
     { re: /^(professional |profile )?summary$|^bio$|^about (me|you)$/, max: 40, kinds: ['textarea'], value: (p) => p.summary },
@@ -638,6 +728,32 @@
     return '';
   }
 
+  // A <label for="desired_salary"> beside a box whose id is "applicant_desired_salary" and whose name is
+  // "applicant[desired_salary]" (TriNet Hire): it points at nothing, so the browser links no label. The words beside the
+  // box were read instead: the salary box was reported as "per hour". Its street box is headed "Location".
+  function strayLabel(el) {
+    const m = /\[([\w-]+)\]$/.exec(el.getAttribute('name') || '');
+    const l = m && !byId(el, m[1]) && (el.form || document).querySelector(`label[for="${m[1]}"]`);
+    if (!l) return '';
+    const t = cleanText(l);
+    return norm(t) === 'location' && STREET_LABEL.test(norm(el.placeholder)) ? el.placeholder : t;
+  }
+
+  // ADP Recruiting (Dojo's dijit) writes a plain <label> above each box, linked to nothing, and puts a second, read-only
+  // box for its warning icon beside the real one, so the words around the box weren't found and every label was empty.
+  // A question can come after a paragraph of law: then only the question is its label.
+  function dijitLabel(el) {
+    const row = el.closest('.element');
+    if (!row || !(el.closest('.dijit, .dijitReset, .questionRow'))) return '';
+    const l = [...row.children].find((c) => c.tagName === 'LABEL' && !controlCount(c));
+    // Its pieces are joined with spaces: a paragraph and the question after it can touch, with no space between them.
+    const words = [];
+    if (l) for (const w = document.createTreeWalker(l, NodeFilter.SHOW_TEXT); w.nextNode();) words.push(w.currentNode.nodeValue);
+    const t = words.join(' ').replace(/\s+/g, ' ').trim();
+    const asks = t.length > 250 ? sentencesOf(t).filter((s) => /\?["”’']*$/.test(s)) : [];
+    return asks.length ? asks[asks.length - 1] : t;
+  }
+
   // The field's label as written on the form. labelFor() is the lowercased version used for matching;
   // this one goes into the report so Claude can record each field by its real label.
   function rawLabel(el) {
@@ -655,7 +771,8 @@
       else if (n.length > norm(parts[i]).length) parts[i] = t;
     };
     try { if (el.labels) for (const l of el.labels) add(cleanText(l)); } catch (_) { /* some inputs throw */ }
-    const aria = el.getAttribute('aria-label');
+    // ADP Workforce Now calls both its phone boxes "Phone Number" there; "Mobile Number" and "Home Phone Number" are here.
+    const aria = el.getAttribute('labeltext') || el.getAttribute('aria-label');
     // iCIMS sets aria-label to the box's own name ("icims_f_Race_DD"): a code, so the words on the page come
     // first, and the code is used only when there are none.
     const own = [el.getAttribute('name'), el.id].map((s) => (s || '').trim().toLowerCase());
@@ -666,6 +783,8 @@
     const ids = el.getAttribute('aria-labelledby');
     if (ids) for (const id of ids.split(/\s+/)) { const n = byId(el, id); if (n) add(cleanText(n)); }
     let label = parts.join(' ');
+    if (!norm(label)) label = strayLabel(el) || dijitLabel(el);
+    if (!norm(label)) label = el.getAttribute('data-question-title') || ''; // isolved Hire's two "how did you hear" lists share a label
     if (!norm(label)) label = nearbyText(el);
     if (!norm(label)) label = textBefore(el);
     if (!norm(label) && el.placeholder) label = el.placeholder;
@@ -782,7 +901,8 @@
 
   // SuccessFactors starts every list with "No Selection", which /^no\b/ would otherwise take for a No. JazzHR
   // (applytojob.com) starts its citizenship list on "No answer" (value 0), which also read as an answer given.
-  const isPlaceholderOpt = (text, val) => !String(text).trim() || val === '' || /^(select|choose|please select|--|—|none selected|no selection$|no answer$)/i.test(String(text).trim());
+  // ClearCompany's Source list starts on the question itself.
+  const isPlaceholderOpt = (text, val) => !String(text).trim() || val === '' || /^(select|choose|please select|--|—|none selected|no selection$|no answer$|how did you hear\b)/i.test(String(text).trim());
 
   const NO_SELECTION = /^no selection$/i; // SuccessFactors' "nothing chosen", a choice of its own in its radio groups
 
@@ -897,8 +1017,10 @@
   // "How did you hear about us?" is also asked as "Please tell us how you heard about this position", "How did you learn
   // about this position?" and "How did you find out about us?". Read as the usual wording when no answer matches as it stands.
   const HEARD = /\bhow (?:did you|have you|you)(?: first)? (?:hear|heard|(?:learn|learned|learnt|find out|found out)(?= (?:about|of) (?:us|this|our|the (?:job|role|position|opening|opportunity|company|internship|program))\b))\b/g;
+  // Some forms head the list only "Source" (ClearCompany) or "Source Type" (isolved Hire).
+  const SOURCE = /^(applicant |application |candidate |recruitment |job )?source( type)?$/;
   function savedAnswer(p, label) {
-    const usual = label.replace(HEARD, 'how did you hear');
+    const usual = SOURCE.test(label) ? 'how did you hear' : label.replace(HEARD, 'how did you hear');
     return savedMatch(p, label) || (usual !== label ? savedMatch(p, usual) : null);
   }
   function savedMatch(p, label) {
@@ -998,6 +1120,8 @@
   function answerFor(p, label, hints, el, kind, counters) {
     if (!label && !hints.length) return null;
     if (SENSITIVE.test(label)) return null;
+    const cell = avatureAnswer(p, label, el);
+    if (cell !== undefined) return cell;
     if (DEMOGRAPHIC.test(label)) return STATEMENT.test(label) ? null : selfId(p, label);
     return resolve(p, label, hints, el, kind, counters);
   }
@@ -1156,7 +1280,9 @@
   //   text             → what to type in a plain text box: only pronouns have one; other answers are never typed
   function selfId(p, label) {
     const topic = selfIdTopic(label);
-    const wants = selfIdWants(topic, p);
+    // A question headed "Ethnicity" that asks whether you're Hispanic or Latino (Siemens) takes a Yes or No, not a race.
+    const both = topic === 'race' && /\bare you (of )?(hispanic|latin)/.test(label);
+    const wants = [...(both ? selfIdWants('hispanic', p) : []), ...selfIdWants(topic, p)];
     if (!wants.length) return null;
     const usable = (options) => options.filter((o) => !isPlaceholderOpt(o.text, o.val));
     return {
@@ -1826,8 +1952,11 @@
     channel.port2.postMessage(0);
   });
 
-  async function waitFor(fn, ms) {
-    for (let t = 0; t <= ms; t += 50) {
+  // turns: give up once ms have passed on the clock, after at least that many looks. A background tab runs its timers
+  // about once a second, so counting 50 ms steps there makes a 4-second wait last over a minute.
+  async function waitFor(fn, ms, turns = 0) {
+    const began = Date.now();
+    for (let t = 0, n = 1; turns ? n <= turns || Date.now() - began <= ms : t <= ms; t += 50, n++) {
       const v = fn();
       if (v) return v;
       await wait(50);
@@ -1960,6 +2089,98 @@
     return /^loading\b/i.test(shown) || looksEmpty(norm(shown)) ? saved : shown;
   }
 
+  // Lists a script draws over a native <select> it hides: select2 (IBM, Siemens and other Avature sites) and Chosen
+  // (TriNet Hire). The select is what the form sends, but on Avature it holds no choices until one is picked (they come
+  // from the server when the list opens or as you type), and setting Chosen's select alone leaves its box unchanged. So
+  // the drawn list is worked like a person would, and the select tells whether the pick took. Chosen's own search box had
+  // "Yes" typed into it and was reported as filled with nothing chosen.
+  //   opener: what a press opens; rows(): the choices on show, [] when it wants typing first, null while they load;
+  //   search(): its search box; whole(): every choice is on show, so there's nothing to search for; close()
+  function listSkin(sel) {
+    const box = sel.nextElementSibling;
+    if (!box) return null;
+    const rowsOf = (nodes) => [...nodes].map((o) => ({ el: o, text: o.textContent.replace(/\s+/g, ' ').trim(), val: null }));
+    const usable = (s) => (s && !s.readOnly && isVisible(s) ? s : null);
+    if (sel.classList.contains('select2-hidden-accessible') && box.classList.contains('select2-container')) {
+      const opener = box.querySelector('.select2-selection');
+      if (!opener) return null;
+      const pane = () => { // the open list is drawn at the end of the page
+        const id = opener.getAttribute('aria-owns') || opener.getAttribute('aria-controls');
+        const list = id && byId(sel, id);
+        return list ? list.closest('.select2-dropdown') : null;
+      };
+      const rows = () => {
+        const open = pane();
+        if (!open) return null;
+        const out = rowsOf(open.querySelectorAll('.select2-results__option[role="option"]:not([aria-disabled="true"]):not(.loading-results):not(.select2-results__message)'));
+        return out.length ? out : open.querySelector('.select2-results__message') ? [] : null;
+      };
+      return {
+        opener, rows, chosen: () => skinChosen(sel),
+        search: () => { const open = pane(); return usable(open && open.querySelector('.select2-search__field')); },
+        whole: () => { const o = rows(); return !!o && o.length > 0 && o.length < 10 && !pane().querySelector('.select2-results__option--load-more'); },
+        close: () => { if (pane()) document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, view: window })); },
+      };
+    }
+    if (box.classList.contains('chosen-container')) {
+      const opener = box.querySelector('.chosen-single, .chosen-choices'); // the second takes several answers
+      if (!opener) return null;
+      return {
+        opener, chosen: () => skinChosen(sel),
+        rows: () => { const out = rowsOf(box.querySelectorAll('.chosen-results li.active-result')); return box.classList.contains('chosen-with-drop') && out.length ? out : null; },
+        search: () => null, // every choice is on show
+        whole: () => true,
+        close: () => { if (box.classList.contains('chosen-with-drop')) press(opener); },
+      };
+    }
+    return null;
+  }
+  const skinChosen = (sel) => [...sel.selectedOptions].filter((o) => !isPlaceholderOpt(o.text, o.value)).map((o) => o.text.replace(/\s+/g, ' ').trim()).join('; ');
+  // Avature repeats the choice inside the label for screen readers ("Country *Select an option").
+  function skinLabel(sel) {
+    const raw = rawLabel(sel);
+    const said = sel.id && byId(sel, `${sel.id}-labelValue`);
+    const t = said ? cleanText(said) : '';
+    return t && raw.endsWith(t) ? raw.slice(0, -t.length).trim() : raw;
+  }
+  // Lists with no <select> at all, worked the same way (see listSkin):
+  //   ADP Workforce Now's <sdf-select-simple>, whose button is in its shadow root; the open list's rows are
+  //   <sdf-select-item> elements, there or in a layer at the end of the page. Its State list is one inside a
+  //   <wfn-dropdown-list>, which carries the label.
+  //   ADP Recruiting's (dijit's) <table role="listbox">, which opens a menu named "<id>_menu". Its State list holds only
+  //   its prompt until the states have come from the server.
+  const DRAWN = 'sdf-select-simple, table.dijitSelect[role="listbox"]';
+  function drawnList(el) {
+    const spaced = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+    const row = (o, text) => ({ el: o, text: spaced(text), val: null });
+    const sdf = el.tagName === 'SDF-SELECT-SIMPLE';
+    const opener = sdf ? el.shadowRoot && el.shadowRoot.querySelector('.trigger-button') : el;
+    if (!opener) return null;
+    const open = () => opener.getAttribute('aria-expanded') === 'true';
+    const rows = () => {
+      if (!open()) return null;
+      const menu = sdf ? null : byId(el, el.getAttribute('aria-owns') || `${el.id}_menu`);
+      const out = sdf ? deepQuery(document, 'sdf-select-item').filter(isVisible).map((o) => row(o, o.getAttribute('aria-label') || o.textContent))
+        : [...(menu ? menu.querySelectorAll('tr[role="option"]:not([aria-disabled="true"])') : [])].map((o) => row(o, (o.querySelector('.dijitMenuItemLabel') || o).textContent));
+      return out.some((o) => !isPlaceholderOpt(o.text, o.val)) ? out : null;
+    };
+    const chosen = () => {
+      const box = sdf ? el.shadowRoot.querySelector('#selected-label') : el.querySelector('.dijitSelectLabel');
+      const t = spaced(box && box.textContent);
+      return isPlaceholderOpt(t, null) ? '' : t;
+    };
+    return { opener, rows, chosen, search: () => null, whole: () => true, close: () => { if (open()) press(opener); } };
+  }
+  function drawnLabel(el) {
+    const around = el.getRootNode().host;
+    const own = around && around.tagName === 'WFN-DROPDOWN-LIST' ? around : el;
+    const l = own.id && own.getRootNode().querySelector(`label[for="${CSS.escape(own.id)}"]`);
+    return (l && cleanText(l)) || own.getAttribute('label-text') || rawLabel(own) || own.getAttribute('placeholder') || '';
+  }
+
+  // What to type into a search box: a state by its name, since "IL" also finds every place with those letters in it.
+  const searchWords = (v) => STATES[String(v).trim().toUpperCase()] || v;
+
   // A full mouse click, for widgets that open or choose on mousedown (React-Select) or on click (Workday).
   function press(el) {
     const o = { bubbles: true, cancelable: true, composed: true, button: 0, view: window };
@@ -2032,6 +2253,7 @@
     if (d.typed) typeInto(d.search || d.el, '');
     // iCIMS reads key codes, which a script's key events don't carry; a press anywhere else closes its list.
     if (d.icims) { document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, view: window })); return; }
+    if (d.skin) { d.skin.close(); return; }
     key(d.el, 'Escape');
     try { d.el.blur(); } catch (_) { /* ignore */ }
   }
@@ -2071,17 +2293,17 @@
   // page, where the button can't be scrolled to the middle. A list with no matching option isn't tried again.
   async function fillDropdown(d) {
     let r = await tryDropdown(d);
-    if (r.retry && (d.icims ? !icimsChosen(d) : d.el.tagName === 'BUTTON' && looksEmpty(shownText(d)))) r = await tryDropdown(d);
+    if (r.retry && (d.icims ? !icimsChosen(d) : d.skin ? !d.skin.chosen() : d.el.tagName === 'BUTTON' && looksEmpty(shownText(d)))) r = await tryDropdown(d);
     return r.text ? { text: r.text } : { options: r.options };
   }
 
   async function tryDropdown(d) {
-    const { el, box, res, icims } = d;
+    const { el, box, res, icims, skin } = d;
     await bringIntoView(box || el);
     const before = new Set(shownLists());
     const listId = icims ? `${icims.id}_dropdown-results` : null;
-    const seen = () => openOptions(el, before, listId);
-    if (el.tagName === 'BUTTON' || icims) {
+    const seen = skin ? skin.rows : () => openOptions(el, before, listId);
+    if (el.tagName === 'BUTTON' || icims || skin) {
       press(el);
     } else {
       press(box);
@@ -2094,7 +2316,8 @@
     // iCIMS fetches its list after the open and shows its placeholder item meanwhile: wait for a real option.
     // SuccessFactors fetches its options too, 200-600 ms on Skyworks' form (2026-12-09).
     const ready = icims ? () => { const o = seen(); return o && o.some((x) => !isPlaceholderOpt(x.text, x.val)) ? o : null; } : seen;
-    let options = await waitFor(ready, icims || sfList(el) ? 4000 : 800);
+    const turns = skin ? 6 : 0;
+    let options = await waitFor(ready, icims || skin || sfList(el) ? 4000 : 800, turns);
     // On SmartRecruiters (whose lists these fills are new to) a tie between two different options is left:
     // its location box offers "Springfield, IL, US" and "Springfield, MO, US" for "Springfield".
     const strictTies = el.classList.contains('c-spl-input');
@@ -2105,7 +2328,8 @@
     // iCIMS's search box is its own, inside the list, and it searches on key up (half a second later, then
     // asks the server).
     const search = icims && byId(el, `${icims.id}_icimsDropdown_ctnr`);
-    const searchBox = search && search.querySelector('input.dropdown-search:not(.dropdown-invisible)');
+    const searchBox = skin ? (skin.whole() ? null : skin.search()) : search && search.querySelector('input.dropdown-search:not(.dropdown-invisible)');
+    const words = skin ? searchWords(res.value) : res.value;
     // iCIMS and SuccessFactors show only part of a long list until you type (iCIMS 25 at a time, SuccessFactors
     // 100 of about 250 countries), so there a near match on the first page ("United States Minor Outlying
     // Islands") doesn't stop the search for the exact one; it stays the answer only if the search finds nothing.
@@ -2115,7 +2339,7 @@
     const near = paged && pick && wants && !exact(pick) ? pick : null;
     if (near) pick = null;
     if (!pick && !res.pick && !res.yesno && ((el.tagName === 'INPUT' && !el.readOnly) || searchBox)) {
-      typeInto(searchBox || el, res.value);
+      typeInto(searchBox || el, words);
       if (searchBox || sfList(el)) (searchBox || el).dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, cancelable: true }));
       d.typed = true;
       d.search = searchBox;
@@ -2123,14 +2347,14 @@
       const take = (o) => { const x = choose(o); return near && !exact(x) ? null : x; };
       // Suggestions fetched as you type take a while: Rippling's places showed after about 1.4 seconds.
       const limit = searchBox ? 5000 : 3000;
-      pick = await waitFor(() => { const o = seen(); if (o) options = o; return take(o); }, limit);
+      pick = await waitFor(() => { const o = seen(); if (o) options = o; return take(o); }, limit, turns);
       if (!pick && near) {
         // No exact match anywhere ("Bachelor of Science" against "Bachelor's Degree"): the near option is still
         // the answer, so search for its own words to bring it back on screen.
         const again = norm(near.text);
         typeInto(searchBox || el, near.text);
         (searchBox || el).dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, cancelable: true }));
-        pick = await waitFor(() => { const o = seen(); if (o) options = o; return (o && o.find((x) => norm(x.text) === again)) || null; }, limit);
+        pick = await waitFor(() => { const o = seen(); if (o) options = o; return (o && o.find((x) => norm(x.text) === again)) || null; }, limit, turns);
       }
     }
 
@@ -2153,6 +2377,7 @@
     const typedBox = d.typed && d.el.tagName === 'INPUT' && (d.box === d.el || !norm(cleanText(d.box)));
     const took = () => {
       if (icims && !icimsChosen(d)) return false; // the hidden select is what the form sends
+      if (skin) { const now = norm(skin.chosen()); return !!now && now.includes(want.slice(0, 24)); }
       if (d.box === d.el && !d.el.isConnected && d.el.id) { const n = byId(d.el, d.el.id); if (n) d.el = d.box = n; }
       // Paylocity draws its dropdown's box anew once a choice is made (the state showed "IL", the report said left).
       if (d.box !== d.el && !d.box.isConnected) {
@@ -2187,7 +2412,11 @@
 
   function groupBox(radios) {
     const fs = radios[0].closest('fieldset, [role="radiogroup"]');
-    if (fs && radios.every((r) => fs.contains(r))) return fs;
+    // A fieldset around a whole page of questions (Tesla's step 3) isn't this question's box: every group in it was read
+    // as asking all of them at once.
+    const more = fs ? [...fs.querySelectorAll('input:not([type=hidden]), select, textarea')].filter((c) => !radios.includes(c)) : [];
+    const page = more.some((c) => c.type === 'radio') || (more.length > 1 && !norm(cleanText(fs.querySelector('legend'))));
+    if (fs && !page && radios.every((r) => fs.contains(r))) return fs;
     let n = radios[0].parentElement;
     for (let i = 0; n && i < 8; i++, n = n.parentElement) if (radios.every((r) => n.contains(r))) return n;
     return radios[0].parentElement;
@@ -2246,6 +2475,8 @@
   // The question a group of radio buttons or checkboxes answers, as written on the form
   // (callers lowercase it with norm() for matching).
   function groupQuestion(radios, box) {
+    const dijit = box.closest('.questionRow') && dijitLabel(radios[0]); // ADP Recruiting
+    if (dijit && norm(dijit)) return dijit;
     // Taleo Business Edition's "Select All That Apply..." lists: the checkboxes sit in a popup headed "Answers", and
     // the question is the label of the box that opens it (that box is skipped in fill()).
     const tbe = box.closest('.oracletaleocwsv2-multiselect');
@@ -2265,7 +2496,8 @@
       if (norm(t)) return t;
     }
     // Otherwise: the text around the group, minus the option labels themselves.
-    const skip = new Set();
+    // A link that works as a button isn't the question: IBM's "more" beside its EEO checkboxes was read as theirs.
+    const skip = new Set(box.querySelectorAll('a[role="button"]'));
     for (const r of radios) {
       // A choice drawn as a role="radio" wrapper around a hidden input (Rippling) carries its own words ("Yes"), which
       // were read as the question.
@@ -2432,7 +2664,8 @@
       chosen.forEach((o) => tick(o.el));
       noteFilled(box, stats, raw, chosen.map((o) => o.text).join('; '));
     } else {
-      noteLeft(box, stats, raw, 'checkboxes', { options: optionTexts(options), required: boxes.some((b) => isRequired(b, raw)) });
+      // With no question of its own, a group is named by its first choice.
+      noteLeft(box, stats, norm(raw) ? raw : options[0].text, 'checkboxes', { options: optionTexts(options), required: boxes.some((b) => isRequired(b, raw)) });
     }
   }
 
@@ -2494,6 +2727,13 @@
     await waitFor(() => !closed(), 2000);
   }
 
+  // Boxes on an application page that aren't part of the application: isolved Hire's "Sign Up For Job Alerts" form got
+  // your city and job title. And the search box of a list drawn by Chosen (see listSkin).
+  // Nor the box that filters an open list on ADP Workforce Now.
+  const NOT_THE_FORM = '#refer-widget, .refer-widget, .chosen-container, #select-filter-input';
+  // One box per digit of a code sent to you ("Digit 1 of 6", isolved Hire): yours to type, so not even listed as left.
+  const CODE_DIGIT = /^(digit|character) \d+ of \d+$/;
+
   /* ---------- Main ---------- */
 
   // opts.skipResume: don't attach the stored resume (set when Claude asks through the bridge).
@@ -2546,8 +2786,21 @@
     };
 
     // First pass: plain fields are filled right away; custom dropdowns are queued for the second pass.
-    for (const el of deepQuery(document, 'input, select, textarea, button[aria-haspopup="listbox"]')) {
+    // met: the boxes on show when they were walked. Avature's forms show more questions as you answer (see below).
+    const met = new Set();
+    const skinOf = (el) => (el.tagName === 'SELECT' ? listSkin(el) : el.matches(DRAWN) ? drawnList(el) : null);
+    const onShow = (el) => { const s = skinOf(el); return isVisible(s ? s.opener : el); };
+    // ADP Workforce Now draws the whole address again for the country you choose (State becomes a list, Postal Code a Zip
+    // Code), so its other boxes wait until Country has its answer.
+    const adpAddress = (el) => /^PersonalAddress_(?!country)/.test(el.id || '') || !!(el.getRootNode().host && /^PersonalAddress_/.test(el.getRootNode().host.id));
+    const adpWaits = () => dropdowns.some((d, n) => n >= i && d.el.id === 'PersonalAddress_country' && d.res);
+    const walk = async (els) => { for (const el of els) {
+      if (onShow(el)) met.add(el);
       if (named.has(el)) continue;
+      if (el.closest(NOT_THE_FORM)) continue;
+      if (adpAddress(el) && adpWaits()) { met.delete(el); continue; }
+      // The flag list beside a phone box (react-phone-number-input) has no label and starts on a country.
+      if (el.tagName === 'SELECT' && el.name === 'phoneCountry' && hasValue(el)) { seenLists.add(el); continue; }
       const date = ukgDate(el);
       if (date) {
         if (!dates.has(date.host)) { dates.add(date.host); await fillUkgDate(date, p, counters, stats); }
@@ -2587,6 +2840,21 @@
         continue;
       }
 
+      // A list drawn over its hidden select (select2, Chosen): the select carries the question and the answer. One for
+      // several answers (Siemens' Skills) is only reported.
+      const skin = skinOf(el);
+      if (skin) {
+        if (!isVisible(skin.opener)) continue;
+        seenLists.add(el);
+        const raw = tag === 'SELECT' ? skinLabel(el) : drawnLabel(el);
+        const chosen = skin.chosen();
+        const res = el.multiple ? null : answerFor(p, norm(raw).slice(0, 300), hintsFor(el), el, 'select', counters);
+        if (chosen) notePrefilled(stats, raw, chosen);
+        else if (el.multiple) noteLeft(skin.opener, stats, raw, 'search list', { required: isRequired(el, raw) });
+        else dropdowns.push({ el: skin.opener, box: skin.opener, res, raw, skin, sel: el });
+        continue;
+      }
+
       // iCIMS's own dropdown (icimsBox): the hidden select carries the question, the box after it is what's used.
       if (tag === 'SELECT' && !isVisible(el)) {
         const box = icimsBox(el);
@@ -2597,11 +2865,14 @@
           const chosen = icimsChosen(d);
           if (chosen) notePrefilled(stats, raw, chosen);
           else dropdowns.push(d);
-        } else if (el.parentElement && !el.parentElement.getClientRects().length) { // the whole row, not a list drawn by a script
+        } else if ((el.parentElement && !el.parentElement.getClientRects().length) // the whole row, not a list drawn by a script
+          || (el.hasAttribute('data-question-title') && noChoices(el))) { // isolved Hire hides its second "how did you hear" list alone
           hiddenLists.push(el);
         }
         continue;
       }
+
+      if (el.matches(DRAWN)) continue; // one still being drawn
 
       // Combobox inputs (React-Select and similar). Their real input can be tiny, hidden or read-only,
       // so what has to be visible is the box around it. Oracle's and Paylocity's street boxes are comboboxes that
@@ -2619,6 +2890,15 @@
       // box "select-search-input", and they have labels: Pronouns was skipped).
       const labelled = (el.labels && el.labels.length) || el.hasAttribute('aria-labelledby');
       if (/\bsearch\b/.test(label) || (!labelled && hints.some((h) => /\bsearch\b/.test(h)))) continue;
+      if (CODE_DIGIT.test(label)) continue;
+
+      // A date box that opens a calendar (Millennium's Eightfold form) also calls itself a combobox. It has no list of
+      // choices, and what it takes as typed text isn't known, so it's left.
+      if (combo && el.getAttribute('aria-haspopup') === 'dialog') {
+        if (hasValue(el)) notePrefilled(stats, raw, el.value);
+        else if (isVisible(el)) noteLeft(el, stats, raw, 'date', { required: isRequired(el, raw) });
+        continue;
+      }
 
       if (combo) {
         const box = comboBox(el);
@@ -2634,7 +2914,9 @@
         continue;
       }
 
-      const kind = tag === 'SELECT' ? 'select' : tag === 'TEXTAREA' ? 'textarea' : 'text';
+      // ADP Recruiting asks even Yes/No questions in a text area.
+      const asked = tag === 'TEXTAREA' && !!el.closest('.questionRow');
+      const kind = tag === 'SELECT' ? 'select' : tag === 'TEXTAREA' && !asked ? 'textarea' : 'text';
       let res = answerFor(p, label, hints, el, kind, counters); // runs first so job/school order stays right
       const role = kind === 'textarea' && ROLE_DESCRIPTION.test(el.id) ? ++roles : 0;
       if (role && hasValue(el) && tidyRoleDescription(el, raw, role, stats)) continue;
@@ -2647,6 +2929,7 @@
         const masked = maskedPhone(p.phone, el.placeholder);
         if (masked) res = { ...res, value: masked };
       }
+      if (el.id === 'desiredSalaryId' && res) { const n = payNumber(p); res = n ? { ...res, value: n } : null; } // see payUnit
       if (kind === 'text' && WORK_COMPANY.test(el.id || '') && hasValue(el)) {
         const note = companyWithLocation(el);
         if (note) { noteLeft(el, stats, entryLabel(el, raw), 'text', { note }); continue; }
@@ -2677,11 +2960,16 @@
         // whole address and rebuilds it on each change: Address Line 1, City and Zip set in the same moment kept only
         // some, and the others emptied on the next redraw (choosing the State).
         await settle();
+        // ADP Recruiting shows the next question once this one has had the focus, which a background tab doesn't report.
+        if (asked && !document.hasFocus()) el.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
       } else {
         const options = kind === 'select' ? optionTexts([...el.options].map((o) => ({ text: o.text, val: o.value }))) : null;
         noteLeft(el, stats, entryLabel(el, raw), kind === 'select' ? 'dropdown' : kind, { options, required: isRequired(el, raw) });
       }
-    }
+    } };
+    let i = 0; // the next dropdown to work (see runLists)
+    const FIELDS = `input, select, textarea, button[aria-haspopup="listbox"], ${DRAWN}`;
+    await walk(deepQuery(document, FIELDS));
 
     for (const radios of groups.values()) fillRadioGroup(radios, p, counters, stats);
     for (const boxes of checkGroups.values()) fillCheckboxGroup(boxes, p, counters, stats);
@@ -2694,7 +2982,7 @@
     // Second pass: custom dropdowns, one at a time. Ones with no answer in your profile aren't even opened.
     // Once the queue is done, the locked SuccessFactors lists that have opened up since join it.
     let unlocked = false;
-    for (let i = 0; i < dropdowns.length || (!unlocked && later.length); i++) {
+    const runLists = async () => { for (; i < dropdowns.length || (!unlocked && later.length); i++) {
       if (i === dropdowns.length) {
         unlocked = true;
         await wait(500); // the site unlocks them after the earlier pick
@@ -2715,6 +3003,9 @@
       if (d.icims) {
         const now = icimsChosen(d);
         if (now) { notePrefilled(stats, d.raw, now); continue; }
+      } else if (d.skin) {
+        const now = d.skin.chosen();
+        if (now) { notePrefilled(stats, d.raw, now); continue; }
       } else {
         const now = d.el.tagName === 'INPUT' ? String(d.el.value || '').trim() : '';
         if (now || !looksEmpty(shownText(d))) { notePrefilled(stats, d.raw, now || shownRaw(d)); continue; }
@@ -2724,9 +3015,28 @@
       try { r = await fillDropdown(d); } catch (_) { r = { options: [] }; }
       if (r.text) noteFilled(d.box, stats, d.raw, r.text, d.nearest ? d.res.value : null);
       else noteLeft(d.box, stats, d.raw, 'custom dropdown', { options: r.options, required });
-    }
+    } };
+    await runLists();
 
-    // The native lists that weren't ready, and those shown since. Twice, as one of them can bring up another. One without
+    // Avature shows its job table once you say you have worked, and its school lists once you say you went to university:
+    // whatever has come up since is walked too, up to three times, as an answer there can bring up more. ADP Workforce Now
+    // draws its address boxes once Country is chosen. ADP Recruiting shows its questions one by one, each after the one
+    // before it has an answer, so there it goes on until one is left.
+    const oneByOne = !!document.querySelector('.questionRow');
+    for (let round = 0; round < (oneByOne ? 60 : 3) && document.querySelector('.WizardFieldInput, .questionRow, #PersonalAddress_country'); round++) {
+      await wait(200); // the page's own script shows them
+      const fresh = deepQuery(document, FIELDS).filter((el) => !met.has(el) && el.type !== 'hidden' && el.type !== 'file' && onShow(el));
+      if (!fresh.length) break;
+      groups.clear();
+      checkGroups.clear();
+      await walk(fresh);
+      for (const radios of groups.values()) fillRadioGroup(radios, p, counters, stats);
+      for (const boxes of checkGroups.values()) fillCheckboxGroup(boxes, p, counters, stats);
+      await runLists();
+    }
+    // Nothing further shows until the one left there is answered, so the report says to press Fill again.
+    const stuck = oneByOne && stats.todo.length && [...document.querySelectorAll('.questionRow')].some((r) => !r.getClientRects().length);
+    if (stuck && !stats.todo[stats.todo.length - 1].note) stats.todo[stats.todo.length - 1].note = 'more questions may show once this has an answer: then press Fill again';    // The native lists that weren't ready, and those shown since. Twice, as one of them can bring up another. One without
     // choices gets three seconds to load them, one that only has to appear a moment. Timed by the clock, since a
     // background tab runs its timers once a second at most.
     const began = Date.now();

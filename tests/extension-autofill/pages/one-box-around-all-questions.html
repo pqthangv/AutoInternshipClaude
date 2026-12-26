@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>One box around all questions</title>
+<link rel="stylesheet" href="test-page.css">
+</head>
+<body>
+<!-- Tests: a whole step inside one <fieldset> with no <legend> (Tesla's legal step). Each radio group is read by its own
+     question, not by all the page's text up to it, so the sponsorship answer never lands on the question after it. A
+     statement in your name is left. A fieldset around one question and its details box still counts as that question's. -->
+<h1>Northwind Labs, step 3</h1>
+<form><fieldset>
+<div class="row"><label for="team">Team</label><select id="team"><option value="">- Select -</option><option>Research</option></select></div>
+<div class="row"><div><label for="q1">I authorize Northwind Labs to keep my application for its other teams.</label>
+  <div><div><input type="radio" id="q1_yes" name="keep" value="yes"><div><label for="q1_yes">Yes</label></div></div><div><input type="radio" id="q1_no" name="keep" value="no"><div><label for="q1_no">No</label></div></div></div></div></div>
+<div class="row"><div><label for="q2">Will you need immigration sponsorship now or in the future?</label>
+  <div><div><input type="radio" id="q2_yes" name="sponsor" value="yes"><div><label for="q2_yes">Yes</label></div></div><div><input type="radio" id="q2_no" name="sponsor" value="no"><div><label for="q2_no">No</label></div></div></div></div></div>
+<div class="row"><div><label for="q3">Have you worked at Northwind Labs before?</label>
+  <div><div><input type="radio" id="q3_yes" name="before" value="yes"><div><label for="q3_yes">Yes</label></div></div><div><input type="radio" id="q3_no" name="before" value="no"><div><label for="q3_no">No</label></div></div></div></div></div>
+<div class="row"><div><label for="q4">Are you a current university student?</label>
+  <div><div><input type="radio" id="q4_yes" name="student" value="yes"><div><label for="q4_yes">Yes</label></div></div><div><input type="radio" id="q4_no" name="student" value="no"><div><label for="q4_no">No</label></div></div></div></div></div>
+</fieldset></form>
+<fieldset><legend>Are you willing to relocate?</legend>
+  <label><input type="radio" name="move" value="yes"> Yes</label><label><input type="radio" name="move" value="no"> No</label>
+  <label for="why">Details</label><input id="why"></fieldset>
+<script type="application/json" id="expected">
+{
+  "values": {
+    "radio:keep": "",
+    "radio:sponsor": "yes",
+    "radio:before": "",
+    "radio:student": "yes",
+    "radio:move": "yes",
+    "#why": ""
+  },
+  "left": ["I authorize Northwind Labs to keep my application", "Have you worked at Northwind Labs before?", "Team"],
+  "notLeft": ["Will you need immigration sponsorship", "Are you a current university student?"]
+}
+</script>
+</body>
+</html>

@@ -22,7 +22,7 @@ Use the subagent tool (Task or Agent, type `general-purpose`). Without one, foll
    For links the user gave instead of jobs.txt, fetch those links (SKILL.md, "Batch runs"), log the ones the screen marks `skip` as `Skipped` and take the rest; the queue's limits don't apply to them. If the user asks for more from one company ("all the Northwind roles"), pass those links this way. When they ask for more from one iCIMS site, tell them the rest come in the next batch.
 2. **Tailor**: one subagent per posting with the tailoring prompt. Start the first one alone and all the rest in your next message (all in one message if your subagent tool waits for each to finish). For an unread pick, the prompt's Posting line names the tab its posting is open in. Don't read the master yourself.
 
-   **Sign-ins while they work.** Then open one new tab (`tabs_create_mcp`) per site that needs an account among the picks the fetch read. An unread pick already has its tab: open its site's sign-in page there once its tailoring subagent has replied `Eligibility: ok` (one more short sign-in message then). Each tab opens at the site's sign-in page: for Workday, the posting's address cut after the site's name, plus `/login` (`https://northwind.wd5.myworkdayjobs.com/en-US/External/login`); for iCIMS, `https://<host>/jobs/<id>/login?mobile=true&needsRedirect=false`. UKG goes one company at a time instead (below). Open each sign-in page in that site's own tab (the one its `tabs_create_mcp` call returned), never in another tab id. Don't read those pages. Tell the user in one message, without waiting for an answer: "Sign in or create an account in these tabs, then leave them without uploading or filling anything: Northwind (Workday), Contoso (iCIMS). I'm carrying on meanwhile." Each company's site needs its own account, even when two use the same system (two Workday sites): never tell the user one sign-in covers another.
+   **Sign-ins while they work.** Then open one new tab (`tabs_create_mcp`) per site that needs an account among the picks the fetch read. An unread pick already has its tab: open its site's sign-in page there once its tailoring subagent has replied `Eligibility: ok` (one more short sign-in message then). Each tab opens at the site's sign-in page: for Workday, the posting's address cut after the site's name, plus `/login` (`https://northwind.wd5.myworkdayjobs.com/en-US/External/login`); for iCIMS, `https://<host>/jobs/<id>/login?mobile=true&needsRedirect=false`; for ADP, isolved Hire and ClearCompany, the posting itself, where the user clicks **Apply** and goes on until the form shows. UKG goes one company at a time instead (below). Open each sign-in page in that site's own tab (the one its `tabs_create_mcp` call returned), never in another tab id. Don't read those pages. Tell the user in one message, without waiting for an answer: "Sign in or create an account in these tabs, then leave them without uploading or filling anything: Northwind (Workday), Contoso (iCIMS). I'm carrying on meanwhile." Each company's site needs its own account, even when two use the same system (two Workday sites): never tell the user one sign-in covers another.
 
    **UKG, one company at a time** (`ultipro.com`, `ukg.net`): signing in to one company ends the sign-in at the one before. Run the UKG applications one after another while the other sites' forms go on, with two on one company's site back to back. For each, once its resume is ready:
    1. Open its `apply_url` in its own tab (`tabs_create_mcp`; the tab of a UKG form that was skipped takes it instead).
@@ -144,8 +144,9 @@ If the tab stops answering right after an upload or click (Page still loading, R
 the site's message box is open: stop at the first such error, never reload or start over in another tab, and
 reply with Status: needs the user and "click OK on the site's message box in tab <id>" on the For the user line.
 Stop on a sign-in page or a page that only makes an account (Register, Create Account, Paycom's Getting You Started
-pop-up after Apply with or without password boxes; not iCIMS's "Create a login" step or SuccessFactors' apply page
-above) and hand it over; never fill those.
+pop-up after Apply with or without password boxes, the first page after Apply on ADP Workforce Now and ClearCompany,
+isolved Hire's emailed code, "Tell us about yourself" card and "Setup Password"; not iCIMS's "Create a login" step or
+SuccessFactors' apply page above) and hand it over; never fill those.
 A CAPTCHA is the user's only when the page's screenshot shows one (a box to tick or a puzzle); a captcha field,
 frame or element that only find or a script turns up isn't one: carry on, and hand it over only if a challenge
 shows after a click.
@@ -191,6 +192,13 @@ On Tesla, press the Fill button on each of the four steps, then never use form_i
 ctrl+a, type; for a list, click it, type the option's words, press Tab. Give every profile link its type (LinkedIn, or
 Other), and fill the anticipated graduation date that step 3 brings up. A date box takes only a day clicked in its
 calendar (filling.md, "Keep browser work cheap").
+On IBM, Siemens and both ADP sites, press the Fill button on each step, and again whenever an answer of yours brings up
+new questions (ADP Recruiting shows them one at a time). For a list the report left, click it by reference, type the
+option's first words if it has a search box, wait 3 seconds, find the option and click its reference. When a job's date
+box wants a whole day, use the first of the month for a start and the last for an end. On ADP Workforce Now, pay is a
+number alone, with Hourly or Annually beside it. On isolved Hire, leave "Sign Up For Job Alerts" alone. On ClearCompany,
+a page that asks for a video is the user's: skip it when it's optional, else hand it over (filling.md, "Keep browser
+work cheap").
 On iCIMS, when Candidate Profile is already completed when you get there, open it first at its own address in a
 new tab (tabs_create_mcp; leave the old tab as it is), never by its circle: the step page's address with its last part changed to candidate and its query to
 mobile=true&needsRedirect=false. Replace the resume even when a file of that name shows, click its Submit, and

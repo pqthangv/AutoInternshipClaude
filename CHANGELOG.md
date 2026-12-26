@@ -5,6 +5,11 @@ Covers the extension and both Claude skills; lines starting with "Extension:" ar
 ## Unreleased
 Nothing yet.
 
+## 1.2.1 - 2026-12-26
+- Extension: fills ADP, IBM, Siemens, Millennium, isolved Hire, TriNet Hire and ClearCompany forms.
+- Extension: full-time start dates use the month after you graduate.
+- Reads ADP postings without opening the browser.
+
 ## 1.2.0 - 2026-12-22
 - Extension: fills UKG (UltiPro) and Tesla forms.
 - Extension: answers No to working "without restrictions" when you're on a visa.

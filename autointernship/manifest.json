@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "AutoInternship",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Fill job applications from your saved profile, then hand the rest to Claude.",
   "permissions": ["storage", "activeTab", "scripting"],
   "host_permissions": [
@@ -35,7 +35,16 @@
     "https://recruiting.ultipro.com/*",
     "https://recruiting2.ultipro.com/*",
     "https://*.rec.pro.ukg.net/*",
-    "https://www.tesla.com/*"
+    "https://www.tesla.com/*",
+    "https://careers.ibm.com/*",
+    "https://jobs.siemens.com/*",
+    "https://career.mlp.com/*",
+    "https://campusjobs.mlp.com/*",
+    "https://*.isolvedhire.com/*",
+    "https://app.trinethire.com/*",
+    "https://*.clearcompany.com/*",
+    "https://workforcenow.adp.com/*",
+    "https://recruiting.adp.com/*"
   ],
   "background": { "service_worker": "background.js" },
   "content_scripts": [
@@ -80,7 +89,18 @@
         "https://recruiting2.ultipro.com/*/jobboard/*",
         "https://*.rec.pro.ukg.net/*/JobBoard/*",
         "https://*.rec.pro.ukg.net/*/jobboard/*",
-        "https://www.tesla.com/careers/search/*"
+        "https://www.tesla.com/careers/search/*",
+        "https://careers.ibm.com/*/careers/*",
+        "https://jobs.siemens.com/*/externaljobs/*",
+        "https://career.mlp.com/careers*",
+        "https://campusjobs.mlp.com/careers*",
+        "https://campusjobs.mlp.com/careerhub*",
+        "https://*.isolvedhire.com/apply/*",
+        "https://*.isolvedhire.com/jobs/*",
+        "https://app.trinethire.com/companies/*",
+        "https://*.clearcompany.com/careers/*",
+        "https://workforcenow.adp.com/mascsr/*/mdf/recruitment/*",
+        "https://recruiting.adp.com/srccar/public/*"
       ],
       "js": ["bridge.js"],
       "all_frames": true,

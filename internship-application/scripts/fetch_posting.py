@@ -21,7 +21,7 @@ Added 2026-11-08, when a third of the queue was on other sites: iCIMS, Atlassian
 often answer 410), Amazon, TikTok and ByteDance pages, and any page with a schema.org JobPosting (Meta, Jibe,
 Eightfold). Added 2026-11-24, when a third of batch picks were unread and several of those turned out to start too
 early: Workable, Paylocity and SuccessFactors career sites (jobs.<company>.com/job/...). Eightfold got its own
-reader on 2026-12-17 (see eightfold()), UKG (UltiPro) on 2026-12-22 (see ukg()). Anything else, or a lookup that fails, is reported so that posting can be
+reader on 2026-12-17 (see eightfold()), UKG (UltiPro) on 2026-12-22 (see ukg()), ADP on 2026-12-26 (see adp()). Anything else, or a lookup that fails, is reported so that posting can be
 opened in the browser as before. LinkedIn is never read.
 
 A posting page can still list a job the site that holds its form has closed, or point to another site for the form
@@ -110,7 +110,7 @@ ALLOW = ['boards.greenhouse.io', 'job-boards.greenhouse.io', 'boards-api.greenho
          '*.icims.com', 'www.atlassian.com', 'www.amazon.jobs', 'lifeattiktok.com', 'jobs.bytedance.com', 'www.metacareers.com',
          'apply.workable.com', 'recruiting.paylocity.com', '*.applytojob.com', '*.taleo.net', 'jobs.dover.com',
          'paycomonline.net', 'www.paycomonline.net', '*.eightfold.ai', 'recruiting.ultipro.com', 'recruiting2.ultipro.com',
-         '*.rec.pro.ukg.net']
+         '*.rec.pro.ukg.net', 'workforcenow.adp.com', 'myjobs.adp.com']
 
 
 # Being a polite client is what keeps these lookups from being blocked: say what we are, never send more than
@@ -471,6 +471,9 @@ def rippling(p):
 
 def page(url, gone=False):
     final, body = get(url, raw=True, headers={'Accept': 'text/html'}, gone=gone)
+    # Amazon's robot check, in place of the page (IBM's careers site, 2026-12-26). Not worked around: a person's browser passes it.
+    if 'awsWafCookieDomainList' in body[:5000]:
+        raise Failed('the site checks for robots before it shows a posting. Open it in the browser.')
     return final, body
 
 
@@ -976,6 +979,64 @@ def ukg(p):
             'form_note': 'UKG shows its application questions only in the form, so none are listed here.'}
 
 
+ADP_NOW = 'https://workforcenow.adp.com/mascsr/default/careercenter/public/events/staffing/v1/job-requisitions/'
+ADP_MYJOBS = 'https://myjobs.adp.com/public/staffing/v1/'
+
+
+def adp_place(l):
+    a = l.get('address') or {}
+    state = a.get('countrySubdivisionLevel1') or {}
+    country = (a.get('country') or {})
+    parts = [a.get('cityName'), state.get('codeValue') or state.get('shortName'),
+             '' if country.get('codeValue') in (None, 'USA', 'US') else country.get('longName') or country.get('codeValue')]
+    return ', '.join(str(x) for x in parts if x) or ' '.join(str((l.get('nameCode') or {}).get('shortName') or '').split()).strip(' ,')
+
+
+def adp(p):
+    """An ADP posting, from the public data its own page loads. ADP has two systems:
+
+    Workforce Now (workforcenow.adp.com ... ?cid=<company>&jobId=<job>). The job can be its long id (9201314858975_6) or its
+    short number (560565). A job that has closed answers with an empty posting; a company it doesn't know with 404, so the two
+    can't be mixed up (checked 2026-12-26). The answer never names the company: the queue's note does.
+
+    myjobs.adp.com/<site>/cx/job-details?reqId=<job>, which wants the company's public id, given by the site's own data, in a
+    header. A job it doesn't have gets the site's empty page instead of data. That isn't taken as proof it closed, since a
+    changed address would look the same for every job."""
+    note = 'ADP shows its application questions only in the form, so none are listed here.'
+    if p.get('cid'):
+        j = get(f"{ADP_NOW}{urllib.parse.quote(p['id'])}?cid={urllib.parse.quote(p['cid'])}&lang=en_US&locale=en_US")
+        if isinstance(j, dict) and 'requisitionLocations' in j and not (j.get('itemID') or j.get('requisitionTitle') or j.get('requisitionDescription')):
+            raise Closed('closed: the site no longer lists this posting.')
+        codes = {(c.get('nameCode') or {}).get('codeValue'): c.get('shortName') for c in (j.get('customFieldGroup') or {}).get('codeFields') or []}
+        r = j.get('payGradeRange') or {}
+        lo, hi = r.get('minimumRate') or {}, r.get('maximumRate') or {}
+        pay, unit = '', {'hourly': ' per hour', 'annually': ' per year', 'annual': ' per year', 'salary': ' per year'}.get(str(codes.get('SalaryType') or '').lower(), '')
+        if lo.get('amountValue'):
+            cur, top = lo.get('currencyCode') or 'USD', float(hi.get('amountValue') or 0)
+            pay = money(lo['amountValue'], cur) + (' to ' + money(top, cur) if top > float(lo['amountValue']) else '') + unit
+        return {'company': 'ADP employer', 'company_from_url': True, 'role': j.get('requisitionTitle'), 'deadline': '', 'pay': pay,
+                'location': '; '.join(dict.fromkeys(x for x in map(adp_place, j.get('requisitionLocations') or []) if x)),
+                'posted': day(j.get('postDate')), 'description': md(j.get('requisitionDescription') or ''),
+                'questions': [], 'self_id': [], 'consent': [], 'form_note': note}
+    site = get(f"{ADP_MYJOBS}career-site/{urllib.parse.quote(p['site'])}")
+    if not site.get('orgoid'):
+        raise Failed("couldn't read this ADP site. Open it in the browser.")
+    _, body = get(f"{ADP_MYJOBS}job-requisitions/{p['id']}", raw=True, headers={'orgoid': site['orgoid']})
+    try:
+        j = json.loads(body)['jobRequisitions'][0]
+    except (ValueError, KeyError, IndexError, TypeError):
+        raise Failed('not found: the posting may have closed. Open it in the browser to check.')
+    # clientName can list every company in the group ("Northwind, Northwind Labs, Contoso"): then the site's own name is closer.
+    client = str(site.get('clientName') or '').strip()
+    named = bool(client) and len(client.split(',')) <= 2
+    company = re.sub(CORP_SUFFIX, '', client, flags=re.I).strip(' ,') if named else p['site'].replace('-', ' ').title()
+    parts = [md(j.get(k) or '') for k in ('jobDescription', 'jobQualifications', 'jobResponsibilities')]
+    return {'company': company, 'company_from_url': not named, 'role': j.get('publishedJobTitle') or j.get('jobTitle'), 'deadline': '', 'pay': '',
+            'location': '; '.join(dict.fromkeys(x for x in map(adp_place, j.get('requisitionLocations') or []) if x)),
+            'posted': day(j.get('postingDate')), 'description': '\n\n'.join(x for x in parts if x),
+            'questions': [], 'self_id': [], 'consent': [], 'form_note': note}
+
+
 _atlassian = []  # Atlassian's whole job list, downloaded once per run
 
 
@@ -1146,6 +1207,14 @@ def parse(url):
         jid = next((v[0] for k, v in q.items() if k.lower() == 'opportunityid'), '')
         base = m and f'https://{host}{m.group(1)}/Opportunity'
         return 'ukg', {'url': f'{base}Detail?opportunityId={jid}', 'apply': f'{base}Apply?opportunityId={jid}'} if m and jid else None
+    if host == 'workforcenow.adp.com':
+        jid = (q.get('jobId') or q.get('requisitionId') or [''])[0]
+        cid = (q.get('cid') or [''])[0]
+        return 'adp', {'cid': cid, 'id': jid} if re.fullmatch(uuid, cid) and re.fullmatch(r'\d+(_\d+)?', jid) else None
+    if host == 'myjobs.adp.com':
+        m = re.match(r'/([^/]+)/(?:cx/job-details|job/(\d+))', path)
+        jid = m and (m.group(2) or (q.get('reqId') or [''])[0])
+        return 'adp', {'site': m.group(1), 'id': jid} if jid and jid.isdigit() else None
     if 'linkedin.com' in host:
         return None, None  # never read LinkedIn (SKILL.md)
     return 'other', {'url': url.strip()}
@@ -1157,7 +1226,7 @@ ATLASSIAN_ICIMS = {'careers-americas.icims.com', 'campus-americas.icims.com'}
 SITES = {'greenhouse': greenhouse, 'ashby': ashby, 'lever': lever, 'workday': workday,
          'smartrecruiters': smartrecruiters, 'rippling': rippling, 'oracle': oracle, 'atlassian': atlassian,
          'icims': icims, 'amazon': amazon, 'bytedance': bytedance, 'workable': workable, 'paylocity': paylocity, 'taleo': taleo, 'dover': dover,
-         'eightfold': eightfold, 'ukg': ukg, 'other': other}
+         'eightfold': eightfold, 'ukg': ukg, 'adp': adp, 'other': other}
 
 
 # ---- eligibility screen: the posting's own words against the profile, before anyone tailors for it ----
@@ -1914,7 +1983,7 @@ def cover_letter(site, p):
 
 SOURCE = {'other': 'the posting page', 'icims': 'the iCIMS posting page', 'amazon': 'the Amazon posting page',
           'bytedance': 'the posting page', 'atlassian': "Atlassian's public job list", 'paylocity': 'the Paylocity posting page',
-          'taleo': 'the Taleo posting page', 'eightfold': 'the Eightfold posting page', 'ukg': 'the UKG posting page'}
+          'taleo': 'the Taleo posting page', 'eightfold': 'the Eightfold posting page', 'ukg': 'the UKG posting page', 'adp': "ADP's public job data"}
 
 
 def as_markdown(url, site, p):
@@ -2024,7 +2093,7 @@ def fetch_item(n, url, out_dir, status, rows, blocked, note_company=None):
         p['company'], p['role'] = ' '.join(str(p['company'] or '').split()), ' '.join(str(p['role'] or '').split())
         if note_company and p.get('company_from_url') and p['company'].endswith(' employer'):  # the page names no company
             p['company'] = note_company
-        if site in ('other', 'eightfold', 'ukg') and (not p['role'] or not p['description']):
+        if site in ('other', 'eightfold', 'ukg', 'adp') and (not p['role'] or not p['description']):
             raise Failed("the page's job data has no title or description. Open it in the browser.")
         if status:
             p['screen'], p['screen_why'] = screen({**p, 'url': url}, status)  # the link's words count for unclear titles
