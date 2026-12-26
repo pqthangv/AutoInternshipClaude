@@ -142,6 +142,20 @@
     return /\bmonth ?(\/|and|&) ?year\b|\bmm ?\/ ?yy/.test(label) ? `${month} ${year}` : `${month} 1, ${year}`;
   }
 
+  // ADP Workforce Now asks for a number and, in buttons beside it, whether it's by the hour or the year. Your answer is
+  // one text ("25 per hour"): its unit picks the button, and a range or a text with no unit leaves both.
+  const PER_HOUR = /\b(hour(ly)?|hr|h)\b/i;
+  const PER_YEAR = /\b(year(ly)?|yr|annum|annual(ly)?)\b/i;
+  const payUnit = (p) => (PER_HOUR.test(p.salary) !== PER_YEAR.test(p.salary) ? (PER_HOUR.test(p.salary) ? 'hour' : 'year') : null);
+  const payUnitPick = (unit, options) => {
+    const of = (re) => options.find((o) => re.test(o.text));
+    return of(PER_HOUR) && of(PER_YEAR) ? of(unit === 'hour' ? PER_HOUR : PER_YEAR) : null;
+  };
+  const payNumber = (p) => {
+    const n = String(p.salary || '').replace(/(\d),(?=\d{3}\b)/g, '$1').match(/\d+(\.\d+)?/g) || [];
+    return n.length === 1 && payUnit(p) ? n[0] : null;
+  };
+
   // Greenhouse's education section, the only place its date boxes are a school's dates (see the rules).
   const EDU_SECTION = '[class*="education"]';
   // For rules matched only by a box's name or id (rule.hint), never by its label.
@@ -464,7 +478,9 @@
   // does that for a box that isn't a name (your email).
   const RULES = [
     { re: BOTH_NAMES, max: 60, not: NOT_OWN_NAME, name: true, value: bothNames },
-    { re: /\bprefer\w* (first )?name\b|\bnick ?name\b|\bgoes by\b|\bknown as\b/, max: 60, not: NOT_SELF, name: true, value: (p) => p.preferredName || p.firstName },
+    { re: /\bprefer\w* (first )?name\b|\bnick ?name\b|\bgoes by\b|\bknown as\b/, max: 60, not: NOT_SELF, name: true,
+      // "Leave blank if you don't have one" (ADP) means it.
+      value: (p, label) => p.preferredName || (/\bleave (it |this |this field )?blank\b/.test(label) ? '' : p.firstName) },
     { re: /\bfirst ?name\b|\bgiven ?name\b|\bforename\b/, ac: ['given-name'], max: 60, not: NOT_OWN_NAME, name: true, value: (p) => p.firstName },
     { re: /\blast ?name\b|\bsurname\b|\bfamily ?name\b/, ac: ['family-name'], max: 60, not: NOT_OWN_NAME, name: true, value: (p) => p.lastName },
     // Also the legal name typed under Tesla's agreements (the user's call); the agreement boxes themselves are never ticked.
@@ -558,6 +574,9 @@
     // themselves, so they keep the shorter exclusions ("Willing to relocate? If not, please explain").
     { re: /\brelocat\w*/, max: 200, not: /\b(assistance|package|benefit\w*|support|cost\w*|expenses?)\b/, yesno: true, kinds: ['select', 'radio'], value: (p) => yn(p.willingToRelocate) },
     { re: /\brelocat\w*/, max: 200, not: /\b(assistance|package|benefit\w*|support|cost\w*|expenses?|length|reasons?|why|which|how|explain|describe|preferred)\b/, yesno: true, kinds: ['text'], value: (p) => yn(p.willingToRelocate) },
+    { re: /\b(salary|pay|compensation)\b/, max: 120, kinds: ['radio'], value: payUnit, pick: payUnitPick },
+    { re: /\bcurrency\b/, max: 60, kinds: ['select'], value: (p) => (p.salary && COUNTRY_GROUPS[0].includes(norm(p.country)) ? 'USD' : null),
+      pick: (v, options) => options.find((o) => /\busd\b|\b(us|u\.s\.|united states) dollars?\b/.test(norm(o.text))) || null },
     { re: /\bsalary\b|\bcompensation\b|\bpay (expectations?|range|requirements?)\b|\b(desired|expected) (pay|rate)\b|\brate expectations?\b|\bhourly rate\b/, max: 120, not: /\b(current|previous|prior|last)\b/, kinds: ['text', 'textarea', 'select'], value: (p) => p.salary },
     { re: /\b(start|begin|available)\b[^?]{0,40}\bfull[- ]time\b|\bfull[- ]time\b[^?]{0,40}\b(start|begin)\b/, max: 200, not: /\b(intern\w*|co-?op|summer|will you|can you|are you able|willing)\b/, kinds: ['text'], value: fullTimeStart },
     // Not a bare "start date": that label also appears in work-history rows.
@@ -720,6 +739,21 @@
     return norm(t) === 'location' && STREET_LABEL.test(norm(el.placeholder)) ? el.placeholder : t;
   }
 
+  // ADP Recruiting (Dojo's dijit) writes a plain <label> above each box, linked to nothing, and puts a second, read-only
+  // box for its warning icon beside the real one, so the words around the box weren't found and every label was empty.
+  // A question can come after a paragraph of law: then only the question is its label.
+  function dijitLabel(el) {
+    const row = el.closest('.element');
+    if (!row || !(el.closest('.dijit, .dijitReset, .questionRow'))) return '';
+    const l = [...row.children].find((c) => c.tagName === 'LABEL' && !controlCount(c));
+    // Its pieces are joined with spaces: a paragraph and the question after it can touch, with no space between them.
+    const words = [];
+    if (l) for (const w = document.createTreeWalker(l, NodeFilter.SHOW_TEXT); w.nextNode();) words.push(w.currentNode.nodeValue);
+    const t = words.join(' ').replace(/\s+/g, ' ').trim();
+    const asks = t.length > 250 ? sentencesOf(t).filter((s) => /\?["”’']*$/.test(s)) : [];
+    return asks.length ? asks[asks.length - 1] : t;
+  }
+
   // The field's label as written on the form. labelFor() is the lowercased version used for matching;
   // this one goes into the report so Claude can record each field by its real label.
   function rawLabel(el) {
@@ -737,7 +771,8 @@
       else if (n.length > norm(parts[i]).length) parts[i] = t;
     };
     try { if (el.labels) for (const l of el.labels) add(cleanText(l)); } catch (_) { /* some inputs throw */ }
-    const aria = el.getAttribute('aria-label');
+    // ADP Workforce Now calls both its phone boxes "Phone Number" there; "Mobile Number" and "Home Phone Number" are here.
+    const aria = el.getAttribute('labeltext') || el.getAttribute('aria-label');
     // iCIMS sets aria-label to the box's own name ("icims_f_Race_DD"): a code, so the words on the page come
     // first, and the code is used only when there are none.
     const own = [el.getAttribute('name'), el.id].map((s) => (s || '').trim().toLowerCase());
@@ -748,7 +783,7 @@
     const ids = el.getAttribute('aria-labelledby');
     if (ids) for (const id of ids.split(/\s+/)) { const n = byId(el, id); if (n) add(cleanText(n)); }
     let label = parts.join(' ');
-    if (!norm(label)) label = strayLabel(el);
+    if (!norm(label)) label = strayLabel(el) || dijitLabel(el);
     if (!norm(label)) label = el.getAttribute('data-question-title') || ''; // isolved Hire's two "how did you hear" lists share a label
     if (!norm(label)) label = nearbyText(el);
     if (!norm(label)) label = textBefore(el);
@@ -2081,7 +2116,7 @@
         return out.length ? out : open.querySelector('.select2-results__message') ? [] : null;
       };
       return {
-        opener, rows,
+        opener, rows, chosen: () => skinChosen(sel),
         search: () => { const open = pane(); return usable(open && open.querySelector('.select2-search__field')); },
         whole: () => { const o = rows(); return !!o && o.length > 0 && o.length < 10 && !pane().querySelector('.select2-results__option--load-more'); },
         close: () => { if (pane()) document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, view: window })); },
@@ -2091,7 +2126,7 @@
       const opener = box.querySelector('.chosen-single, .chosen-choices'); // the second takes several answers
       if (!opener) return null;
       return {
-        opener,
+        opener, chosen: () => skinChosen(sel),
         rows: () => { const out = rowsOf(box.querySelectorAll('.chosen-results li.active-result')); return box.classList.contains('chosen-with-drop') && out.length ? out : null; },
         search: () => null, // every choice is on show
         whole: () => true,
@@ -2108,6 +2143,41 @@
     const t = said ? cleanText(said) : '';
     return t && raw.endsWith(t) ? raw.slice(0, -t.length).trim() : raw;
   }
+  // Lists with no <select> at all, worked the same way (see listSkin):
+  //   ADP Workforce Now's <sdf-select-simple>, whose button is in its shadow root; the open list's rows are
+  //   <sdf-select-item> elements, there or in a layer at the end of the page. Its State list is one inside a
+  //   <wfn-dropdown-list>, which carries the label.
+  //   ADP Recruiting's (dijit's) <table role="listbox">, which opens a menu named "<id>_menu". Its State list holds only
+  //   its prompt until the states have come from the server.
+  const DRAWN = 'sdf-select-simple, table.dijitSelect[role="listbox"]';
+  function drawnList(el) {
+    const spaced = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+    const row = (o, text) => ({ el: o, text: spaced(text), val: null });
+    const sdf = el.tagName === 'SDF-SELECT-SIMPLE';
+    const opener = sdf ? el.shadowRoot && el.shadowRoot.querySelector('.trigger-button') : el;
+    if (!opener) return null;
+    const open = () => opener.getAttribute('aria-expanded') === 'true';
+    const rows = () => {
+      if (!open()) return null;
+      const menu = sdf ? null : byId(el, el.getAttribute('aria-owns') || `${el.id}_menu`);
+      const out = sdf ? deepQuery(document, 'sdf-select-item').filter(isVisible).map((o) => row(o, o.getAttribute('aria-label') || o.textContent))
+        : [...(menu ? menu.querySelectorAll('tr[role="option"]:not([aria-disabled="true"])') : [])].map((o) => row(o, (o.querySelector('.dijitMenuItemLabel') || o).textContent));
+      return out.some((o) => !isPlaceholderOpt(o.text, o.val)) ? out : null;
+    };
+    const chosen = () => {
+      const box = sdf ? el.shadowRoot.querySelector('#selected-label') : el.querySelector('.dijitSelectLabel');
+      const t = spaced(box && box.textContent);
+      return isPlaceholderOpt(t, null) ? '' : t;
+    };
+    return { opener, rows, chosen, search: () => null, whole: () => true, close: () => { if (open()) press(opener); } };
+  }
+  function drawnLabel(el) {
+    const around = el.getRootNode().host;
+    const own = around && around.tagName === 'WFN-DROPDOWN-LIST' ? around : el;
+    const l = own.id && own.getRootNode().querySelector(`label[for="${CSS.escape(own.id)}"]`);
+    return (l && cleanText(l)) || own.getAttribute('label-text') || rawLabel(own) || own.getAttribute('placeholder') || '';
+  }
+
   // What to type into a search box: a state by its name, since "IL" also finds every place with those letters in it.
   const searchWords = (v) => STATES[String(v).trim().toUpperCase()] || v;
 
@@ -2223,7 +2293,7 @@
   // page, where the button can't be scrolled to the middle. A list with no matching option isn't tried again.
   async function fillDropdown(d) {
     let r = await tryDropdown(d);
-    if (r.retry && (d.icims ? !icimsChosen(d) : d.skin ? !skinChosen(d.sel) : d.el.tagName === 'BUTTON' && looksEmpty(shownText(d)))) r = await tryDropdown(d);
+    if (r.retry && (d.icims ? !icimsChosen(d) : d.skin ? !d.skin.chosen() : d.el.tagName === 'BUTTON' && looksEmpty(shownText(d)))) r = await tryDropdown(d);
     return r.text ? { text: r.text } : { options: r.options };
   }
 
@@ -2307,7 +2377,7 @@
     const typedBox = d.typed && d.el.tagName === 'INPUT' && (d.box === d.el || !norm(cleanText(d.box)));
     const took = () => {
       if (icims && !icimsChosen(d)) return false; // the hidden select is what the form sends
-      if (skin) { const now = norm(skinChosen(d.sel)); return !!now && now.includes(want.slice(0, 24)); }
+      if (skin) { const now = norm(skin.chosen()); return !!now && now.includes(want.slice(0, 24)); }
       if (d.box === d.el && !d.el.isConnected && d.el.id) { const n = byId(d.el, d.el.id); if (n) d.el = d.box = n; }
       // Paylocity draws its dropdown's box anew once a choice is made (the state showed "IL", the report said left).
       if (d.box !== d.el && !d.box.isConnected) {
@@ -2405,6 +2475,8 @@
   // The question a group of radio buttons or checkboxes answers, as written on the form
   // (callers lowercase it with norm() for matching).
   function groupQuestion(radios, box) {
+    const dijit = box.closest('.questionRow') && dijitLabel(radios[0]); // ADP Recruiting
+    if (dijit && norm(dijit)) return dijit;
     // Taleo Business Edition's "Select All That Apply..." lists: the checkboxes sit in a popup headed "Answers", and
     // the question is the label of the box that opens it (that box is skipped in fill()).
     const tbe = box.closest('.oracletaleocwsv2-multiselect');
@@ -2657,7 +2729,8 @@
 
   // Boxes on an application page that aren't part of the application: isolved Hire's "Sign Up For Job Alerts" form got
   // your city and job title. And the search box of a list drawn by Chosen (see listSkin).
-  const NOT_THE_FORM = '#refer-widget, .refer-widget, .chosen-container';
+  // Nor the box that filters an open list on ADP Workforce Now.
+  const NOT_THE_FORM = '#refer-widget, .refer-widget, .chosen-container, #select-filter-input';
   // One box per digit of a code sent to you ("Digit 1 of 6", isolved Hire): yours to type, so not even listed as left.
   const CODE_DIGIT = /^(digit|character) \d+ of \d+$/;
 
@@ -2715,11 +2788,19 @@
     // First pass: plain fields are filled right away; custom dropdowns are queued for the second pass.
     // met: the boxes on show when they were walked. Avature's forms show more questions as you answer (see below).
     const met = new Set();
-    const onShow = (el) => { const s = listSkin(el); return isVisible(s ? s.opener : el); };
+    const skinOf = (el) => (el.tagName === 'SELECT' ? listSkin(el) : el.matches(DRAWN) ? drawnList(el) : null);
+    const onShow = (el) => { const s = skinOf(el); return isVisible(s ? s.opener : el); };
+    // ADP Workforce Now draws the whole address again for the country you choose (State becomes a list, Postal Code a Zip
+    // Code), so its other boxes wait until Country has its answer.
+    const adpAddress = (el) => /^PersonalAddress_(?!country)/.test(el.id || '') || !!(el.getRootNode().host && /^PersonalAddress_/.test(el.getRootNode().host.id));
+    const adpWaits = () => dropdowns.some((d, n) => n >= i && d.el.id === 'PersonalAddress_country' && d.res);
     const walk = async (els) => { for (const el of els) {
       if (onShow(el)) met.add(el);
       if (named.has(el)) continue;
       if (el.closest(NOT_THE_FORM)) continue;
+      if (adpAddress(el) && adpWaits()) { met.delete(el); continue; }
+      // The flag list beside a phone box (react-phone-number-input) has no label and starts on a country.
+      if (el.tagName === 'SELECT' && el.name === 'phoneCountry' && hasValue(el)) { seenLists.add(el); continue; }
       const date = ukgDate(el);
       if (date) {
         if (!dates.has(date.host)) { dates.add(date.host); await fillUkgDate(date, p, counters, stats); }
@@ -2761,12 +2842,12 @@
 
       // A list drawn over its hidden select (select2, Chosen): the select carries the question and the answer. One for
       // several answers (Siemens' Skills) is only reported.
-      const skin = tag === 'SELECT' ? listSkin(el) : null;
+      const skin = skinOf(el);
       if (skin) {
         if (!isVisible(skin.opener)) continue;
         seenLists.add(el);
-        const raw = skinLabel(el);
-        const chosen = skinChosen(el);
+        const raw = tag === 'SELECT' ? skinLabel(el) : drawnLabel(el);
+        const chosen = skin.chosen();
         const res = el.multiple ? null : answerFor(p, norm(raw).slice(0, 300), hintsFor(el), el, 'select', counters);
         if (chosen) notePrefilled(stats, raw, chosen);
         else if (el.multiple) noteLeft(skin.opener, stats, raw, 'search list', { required: isRequired(el, raw) });
@@ -2790,6 +2871,8 @@
         }
         continue;
       }
+
+      if (el.matches(DRAWN)) continue; // one still being drawn
 
       // Combobox inputs (React-Select and similar). Their real input can be tiny, hidden or read-only,
       // so what has to be visible is the box around it. Oracle's and Paylocity's street boxes are comboboxes that
@@ -2831,7 +2914,9 @@
         continue;
       }
 
-      const kind = tag === 'SELECT' ? 'select' : tag === 'TEXTAREA' ? 'textarea' : 'text';
+      // ADP Recruiting asks even Yes/No questions in a text area.
+      const asked = tag === 'TEXTAREA' && !!el.closest('.questionRow');
+      const kind = tag === 'SELECT' ? 'select' : tag === 'TEXTAREA' && !asked ? 'textarea' : 'text';
       let res = answerFor(p, label, hints, el, kind, counters); // runs first so job/school order stays right
       const role = kind === 'textarea' && ROLE_DESCRIPTION.test(el.id) ? ++roles : 0;
       if (role && hasValue(el) && tidyRoleDescription(el, raw, role, stats)) continue;
@@ -2844,6 +2929,7 @@
         const masked = maskedPhone(p.phone, el.placeholder);
         if (masked) res = { ...res, value: masked };
       }
+      if (el.id === 'desiredSalaryId' && res) { const n = payNumber(p); res = n ? { ...res, value: n } : null; } // see payUnit
       if (kind === 'text' && WORK_COMPANY.test(el.id || '') && hasValue(el)) {
         const note = companyWithLocation(el);
         if (note) { noteLeft(el, stats, entryLabel(el, raw), 'text', { note }); continue; }
@@ -2874,12 +2960,15 @@
         // whole address and rebuilds it on each change: Address Line 1, City and Zip set in the same moment kept only
         // some, and the others emptied on the next redraw (choosing the State).
         await settle();
+        // ADP Recruiting shows the next question once this one has had the focus, which a background tab doesn't report.
+        if (asked && !document.hasFocus()) el.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
       } else {
         const options = kind === 'select' ? optionTexts([...el.options].map((o) => ({ text: o.text, val: o.value }))) : null;
         noteLeft(el, stats, entryLabel(el, raw), kind === 'select' ? 'dropdown' : kind, { options, required: isRequired(el, raw) });
       }
     } };
-    const FIELDS = 'input, select, textarea, button[aria-haspopup="listbox"]';
+    let i = 0; // the next dropdown to work (see runLists)
+    const FIELDS = `input, select, textarea, button[aria-haspopup="listbox"], ${DRAWN}`;
     await walk(deepQuery(document, FIELDS));
 
     for (const radios of groups.values()) fillRadioGroup(radios, p, counters, stats);
@@ -2893,7 +2982,6 @@
     // Second pass: custom dropdowns, one at a time. Ones with no answer in your profile aren't even opened.
     // Once the queue is done, the locked SuccessFactors lists that have opened up since join it.
     let unlocked = false;
-    let i = 0;
     const runLists = async () => { for (; i < dropdowns.length || (!unlocked && later.length); i++) {
       if (i === dropdowns.length) {
         unlocked = true;
@@ -2916,7 +3004,7 @@
         const now = icimsChosen(d);
         if (now) { notePrefilled(stats, d.raw, now); continue; }
       } else if (d.skin) {
-        const now = skinChosen(d.sel);
+        const now = d.skin.chosen();
         if (now) { notePrefilled(stats, d.raw, now); continue; }
       } else {
         const now = d.el.tagName === 'INPUT' ? String(d.el.value || '').trim() : '';
@@ -2931,8 +3019,11 @@
     await runLists();
 
     // Avature shows its job table once you say you have worked, and its school lists once you say you went to university:
-    // whatever has come up since is walked too, up to three times, as an answer there can bring up more.
-    for (let round = 0; round < 3 && document.querySelector('.WizardFieldInput'); round++) {
+    // whatever has come up since is walked too, up to three times, as an answer there can bring up more. ADP Workforce Now
+    // draws its address boxes once Country is chosen. ADP Recruiting shows its questions one by one, each after the one
+    // before it has an answer, so there it goes on until one is left.
+    const oneByOne = !!document.querySelector('.questionRow');
+    for (let round = 0; round < (oneByOne ? 60 : 3) && document.querySelector('.WizardFieldInput, .questionRow, #PersonalAddress_country'); round++) {
       await wait(200); // the page's own script shows them
       const fresh = deepQuery(document, FIELDS).filter((el) => !met.has(el) && el.type !== 'hidden' && el.type !== 'file' && onShow(el));
       if (!fresh.length) break;
@@ -2943,7 +3034,9 @@
       for (const boxes of checkGroups.values()) fillCheckboxGroup(boxes, p, counters, stats);
       await runLists();
     }
-    // The native lists that weren't ready, and those shown since. Twice, as one of them can bring up another. One without
+    // Nothing further shows until the one left there is answered, so the report says to press Fill again.
+    const stuck = oneByOne && stats.todo.length && [...document.querySelectorAll('.questionRow')].some((r) => !r.getClientRects().length);
+    if (stuck && !stats.todo[stats.todo.length - 1].note) stats.todo[stats.todo.length - 1].note = 'more questions may show once this has an answer: then press Fill again';    // The native lists that weren't ready, and those shown since. Twice, as one of them can bring up another. One without
     // choices gets three seconds to load them, one that only has to appear a moment. Timed by the clock, since a
     // background tab runs its timers once a second at most.
     const began = Date.now();

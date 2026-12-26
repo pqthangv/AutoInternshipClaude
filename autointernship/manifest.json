@@ -42,7 +42,9 @@
     "https://campusjobs.mlp.com/*",
     "https://*.isolvedhire.com/*",
     "https://app.trinethire.com/*",
-    "https://*.clearcompany.com/*"
+    "https://*.clearcompany.com/*",
+    "https://workforcenow.adp.com/*",
+    "https://recruiting.adp.com/*"
   ],
   "background": { "service_worker": "background.js" },
   "content_scripts": [
@@ -96,7 +98,9 @@
         "https://*.isolvedhire.com/apply/*",
         "https://*.isolvedhire.com/jobs/*",
         "https://app.trinethire.com/companies/*",
-        "https://*.clearcompany.com/careers/*"
+        "https://*.clearcompany.com/careers/*",
+        "https://workforcenow.adp.com/mascsr/*/mdf/recruitment/*",
+        "https://recruiting.adp.com/srccar/public/*"
       ],
       "js": ["bridge.js"],
       "all_frames": true,

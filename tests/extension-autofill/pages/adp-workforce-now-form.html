@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ADP Workforce Now form</title>
+<link rel="stylesheet" href="test-page.css">
+</head>
+<body>
+<!-- Tests: ADP Workforce Now, two of its steps on one page. The address is drawn again once Country is chosen: State turns
+     from a text box into a list and Postal Code into Zip Code, so those boxes are filled after it, once. Lists are
+     <sdf-select-simple> elements with their button in a shadow root; an open list's rows are drawn at the end of the page,
+     or beside it (Currency), with a box that filters them, which is no question. Yes/No answers are <sdf-radio-button>
+     elements. Pay is a number, and buttons for by the hour or by the year. Both phone boxes are called "Phone Number" and
+     named by another attribute; the flag list beside each isn't reported. A Yes given before stays. -->
+<h1>Applying to Northwind Labs</h1>
+<div class="row"><label for="first">First Name*</label><input id="first"></div>
+<div class="row"><select name="phoneCountry" id="flag-1"><option value="CA">Canada</option><option value="US" selected>United States</option></select><input type="tel" id="phone-1" labeltext="Mobile Number" aria-label="Phone Number" placeholder="Phone Number"></div>
+<div class="row"><select name="phoneCountry" id="flag-2"><option value="US" selected>United States</option></select><input type="tel" id="phone-2" labeltext="Second phone type" aria-label="Phone Number" placeholder="Phone Number"></div>
+<div class="row"><label for="PersonalAddress_country">Country*</label>
+  <div class="combo" id="country-box"><span id="country-shown">Select...</span><input role="combobox" aria-autocomplete="list" id="PersonalAddress_country" autocomplete="off"></div></div>
+<div id="address">
+  <div class="row"><label for="PersonalAddress_address_line1">Address Line 1*</label><input id="PersonalAddress_address_line1"></div>
+  <div class="row"><label for="PersonalAddress_state">State / Territory*</label><input id="PersonalAddress_state"></div>
+  <div class="row"><label for="PersonalAddress_postalCode">Postal Code*</label><input id="PersonalAddress_postalCode"></div>
+</div>
+
+<h2>Questions</h2>
+<div class="row"><label for="q0"><span>Are you authorized to work in the country this job is in?</span></label><sdf-radio-group id="q0" label="Are you authorized to work in the country this job is in?" options="Yes,No"></sdf-radio-group></div>
+<div class="row"><label for="q1"><span>Will you need visa sponsorship now or in the future?</span></label><sdf-radio-group id="q1" label="Will you need visa sponsorship now or in the future?" options="Yes,No"></sdf-radio-group></div>
+<div class="row"><label for="q2"><span>Have you read our handbook?</span></label><sdf-radio-group id="q2" label="Have you read our handbook?" options="Yes,No" value="Yes"></sdf-radio-group></div>
+<div class="row"><label for="question_2">How did you hear about us?</label><sdf-select-simple id="question_2" placeholder="Choose an option" options="Employee Referral,Job Board,Other"></sdf-select-simple></div>
+<div class="row"><label for="question_3">What is your favorite tool?</label><sdf-select-simple id="question_3" placeholder="Choose an option" options="Hammer,Saw"></sdf-select-simple></div>
+<div class="row"><sdf-radio-group id="unit" label="What is your desired salary?" options="Annually,Hourly"></sdf-radio-group>
+  <input id="desiredSalaryId" aria-label="What is your desired salary?"><sdf-select-simple id="currency" beside placeholder="Select currency type" aria-label="Select currency type" options="CAD - Canadian Dollar,USD - US Dollar"></sdf-select-simple></div>
+
+<script>
+// Stand-ins for ADP's components, as the real ones behaved on a public posting (2026-12-26): a list opens and picks on a click and says
+// so with aria-expanded; a radio button turns on with a click.
+customElements.define('sdf-radio-group', class extends HTMLElement {
+  connectedCallback() {
+    const id = `${this.id}-name`;
+    this.innerHTML = `<div style="position:absolute;clip:rect(0 0 0 0)"><span id="${id}">${this.getAttribute('label')}</span></div><div role="radiogroup" aria-labelledby="${id}"></div>`;
+    for (const text of this.getAttribute('options').split(',')) {
+      const b = document.createElement('sdf-radio-button');
+      b.setAttribute('role', 'radio');
+      b.setAttribute('label', text);
+      b.setAttribute('aria-checked', String(this.getAttribute('value') === text));
+      b.style.cssText = 'display:inline-block;padding:4px 14px';
+      b.attachShadow({ mode: 'open' }).innerHTML = `<div></div><div><label>${text}<slot></slot></label></div>`;
+      b.addEventListener('click', () => { for (const o of this.querySelectorAll('[role="radio"]')) o.setAttribute('aria-checked', String(o === b)); this.setAttribute('value', text); });
+      this.lastElementChild.append(b);
+    }
+  }
+});
+customElements.define('sdf-select-simple', class extends HTMLElement {
+  connectedCallback() {
+    const root = this.attachShadow({ mode: 'open' });
+    root.innerHTML = `<label id="label"><slot name="custom-label"></slot></label><div role="button" class="trigger-button" aria-expanded="false" tabindex="0" style="width:300px;height:24px;border:1px solid"></div>`;
+    const button = root.querySelector('.trigger-button');
+    const show = () => { button.innerHTML = this.picked ? `<span id="selected-label"><span>${this.picked}</span></span>` : `<span id="select-placeholder" class="selected-label-placeholder">${this.getAttribute('placeholder')}</span>`; };
+    show();
+    let pane = null;
+    const close = () => { if (pane) pane.remove(); pane = null; button.setAttribute('aria-expanded', 'false'); };
+    button.addEventListener('click', () => {
+      if (pane) { close(); return; }
+      pane = document.createElement('div');
+      pane.innerHTML = '<input id="select-filter-input" role="combobox" aria-controls="listbox" aria-label="Enter text to filter your options" placeholder="Filter..."><div id="listbox" role="listbox"></div>';
+      for (const text of ['', ...this.getAttribute('options').split(',')]) {
+        const o = document.createElement('sdf-select-item');
+        o.setAttribute('role', 'option');
+        o.setAttribute('aria-label', text);
+        o.textContent = text;
+        o.style.cssText = 'display:block;height:20px;width:200px';
+        o.addEventListener('click', () => { this.picked = text; this.setAttribute('picked', text); show(); close(); });
+        pane.lastElementChild.append(o);
+      }
+      (this.hasAttribute('beside') ? root : document.body).append(pane);
+      button.setAttribute('aria-expanded', 'true');
+    });
+  }
+});
+customElements.define('wfn-dropdown-list', class extends HTMLElement {
+  connectedCallback() { this.attachShadow({ mode: 'open' }).innerHTML = `<sdf-select-simple placeholder="Choose" options="${this.getAttribute('options')}"></sdf-select-simple>`; }
+});
+// Country is a React-Select; choosing one draws the address again.
+const box = document.getElementById('country-box');
+const input = document.getElementById('PersonalAddress_country');
+box.addEventListener('mousedown', () => {
+  if (document.getElementById('country-list')) return;
+  const list = document.createElement('div');
+  list.id = 'country-list';
+  list.setAttribute('role', 'listbox');
+  for (const text of ['Canada', 'United States']) {
+    const o = document.createElement('div');
+    o.setAttribute('role', 'option');
+    o.textContent = text;
+    o.addEventListener('click', () => {
+      document.getElementById('country-shown').textContent = text;
+      list.remove();
+      setTimeout(() => {
+        document.getElementById('address').innerHTML = '<div class="row"><label for="PersonalAddress_address_line1">Address Line 1*</label><input id="PersonalAddress_address_line1"></div>'
+          + '<div class="row"><label>State / Territory*</label><wfn-dropdown-list id="PersonalAddress_state" label-text="State / Territory" options="IL - Illinois,IN - Indiana"></wfn-dropdown-list></div>'
+          + '<div class="row"><label for="PersonalAddress_postalCode">Zip Code*</label><input id="PersonalAddress_postalCode"></div>';
+      }, 60);
+    });
+    list.append(o);
+  }
+  document.body.append(list);
+  input.setAttribute('aria-controls', 'country-list');
+});
+new MutationObserver(() => {
+  const s = document.querySelector('wfn-dropdown-list');
+  const now = (s && s.shadowRoot.querySelector('sdf-select-simple').getAttribute('picked')) || '';
+  const kept = document.getElementById('state-kept');
+  if (kept && kept.textContent !== now) kept.textContent = now;
+}).observe(document.body, { childList: true, subtree: true });
+</script>
+<span id="state-kept"></span>
+<script type="application/json" id="expected">
+{
+  "values": {
+    "#first": "Alex",
+    "#phone-1": "(123) 000-0000",
+    "#phone-2": "",
+    "text:#country-shown": "United States",
+    "#PersonalAddress_address_line1": "100 Main Street",
+    "text:#state-kept": "IL - Illinois",
+    "#PersonalAddress_postalCode": "62701",
+    "pressed:#q0 [label=Yes]": true,
+    "pressed:#q1 [label=Yes]": true,
+    "pressed:#q2 [label=Yes]": true,
+    "pressed:#unit [label=Hourly]": true,
+    "pressed:#unit [label=Annually]": false,
+    "#desiredSalaryId": "25"
+  },
+  "left": ["What is your favorite tool?", "Second phone type"],
+  "notLeft": ["filter", "State", "Postal", "How did you hear", "currency", "salary"],
+  "alreadyFilled": { "Have you read our handbook?": "Yes" }
+}
+</script>
+</body>
+</html>

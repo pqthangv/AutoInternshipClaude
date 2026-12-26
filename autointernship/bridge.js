@@ -17,7 +17,8 @@
   window.__autointernshipButton = true;
 
   const GREEN = '#1E7B4E';
-  const FIELDS = 'input:not([type=hidden]), select, textarea, button[aria-haspopup="listbox"]';
+  // The last two are ADP Workforce Now's: a step can hold nothing but its drawn lists and Yes/No buttons.
+  const FIELDS = 'input:not([type=hidden]), select, textarea, button[aria-haspopup="listbox"], sdf-select-simple, sdf-radio-button';
   let root = null;   // our elements on the page, or null while the button isn't shown
   let timer = null;
   let copy = null;   // the report's text copy beside the form (see placeCopy), or null

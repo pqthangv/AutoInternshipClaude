@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ADP Recruiting form</title>
+<link rel="stylesheet" href="test-page.css">
+<style>
+.dijitSelect { width: 300px; border: 1px solid #888; }
+.dijitPopup { width: 300px; border: 1px solid #888; }
+</style>
+</head>
+<body>
+<!-- Tests: ADP Recruiting, built with Dojo's widgets. A label above each box is linked to nothing, and a second, read-only
+     box for a warning icon sits beside the real one. "Leave blank" under Preferred First Name means what it says. Country
+     and State are tables that open a menu on a press; the states come from the server after Country is chosen. Questions
+     show one at a time: a radio button's click, or a text area's focus, brings up the next. A question can follow a long paragraph, and Yes/No
+     questions are asked in text areas too. The fill goes on until a question the profile doesn't answer. -->
+<h1>Contoso career site</h1>
+<div class="element"><label class="required">Legal First Name</label><div class="dijit dijitTextBox"><div class="dijitReset"><input value="X" readonly role="presentation" class="dijitReset"></div><div class="dijitReset"><input class="dijitReset" name="firstName" id="b1"></div></div></div>
+<div class="element"><label>Preferred First Name <span>Leave blank if you go by your legal name.</span></label><div class="dijit dijitTextBox"><div class="dijitReset"><input value="X" readonly role="presentation" class="dijitReset"></div><div class="dijitReset"><input class="dijitReset" name="$$preferredName" id="b2"></div></div></div>
+<div class="element"><label class="required">Phone</label><div class="fld"><div class="rw"><div class="dijit dijitTextBox"><div class="dijitReset"><input value="X" readonly role="presentation" class="dijitReset"></div><div class="dijitReset"><input class="dijitReset" name="phone" id="b3"></div></div></div></div></div>
+<div class="element"><label>Address 1</label><div class="dijit dijitTextBox"><div class="dijitReset"><input value="X" readonly role="presentation" class="dijitReset"></div><div class="dijitReset"><input class="dijitReset" name="address1" id="b4"></div></div></div>
+<div class="element"><label class="required">Country</label><table class="dijit dijitReset dijitSelect" role="listbox" aria-haspopup="true" aria-expanded="false" id="country" tabindex="0"><tbody><tr><td><div><span role="option" class="dijitSelectLabel">— Please Specify —</span></div></td></tr></tbody></table></div>
+<div class="element"><label>State</label><table class="dijit dijitReset dijitSelect" role="listbox" aria-haspopup="true" aria-expanded="false" id="state" tabindex="0"><tbody><tr><td><div><span role="option" class="dijitSelectLabel">— Please Specify —</span></div></td></tr></tbody></table></div>
+
+<h2>Questions</h2>
+<div class="questionRow"><div class="element"><label><div>Contoso follows every law on hiring, and each new employee shows papers that say who they are and that they may work here, and fills in the government's form on the first day, with help from our office if any of it is unclear or a paper is missing.</div><div>Are you authorized to work in the United States?</div></label>
+  <label><div class="dijit dijitRadio"><input type="radio" name="_ASSESS_1" value="Yes" class="dijitReset"></div> Yes</label><label><div class="dijit dijitRadio"><input type="radio" name="_ASSESS_1" value="No" class="dijitReset"></div> No</label></div></div>
+<div class="questionRow"><div class="element"><label>Will you require sponsorship now or in the future?</label><textarea name="_ASSESS_2" id="a2" class="dijitTextArea"></textarea></div></div>
+<div class="questionRow"><div class="element"><label>What is your expected graduation date?</label><textarea name="_ASSESS_3" id="a3" class="dijitTextArea"></textarea></div></div>
+<div class="questionRow"><div class="element"><label>Do you have reliable transportation?</label>
+  <label><div class="dijit dijitRadio"><input type="radio" name="_ASSESS_4" value="Yes" class="dijitReset"></div> Yes</label><label><div class="dijit dijitRadio"><input type="radio" name="_ASSESS_4" value="No" class="dijitReset"></div> No</label></div></div>
+<div class="questionRow"><div class="element"><label>Which exams have you passed?</label><textarea name="_ASSESS_5" id="a5" class="dijitTextArea"></textarea></div></div>
+<div class="questionRow"><div class="element"><label>Are you willing to relocate?</label><textarea name="_ASSESS_6" id="a6" class="dijitTextArea"></textarea></div></div>
+
+<script>
+// Dojo's drop-down, from its source: it opens and closes on pointerdown, and a row is taken on a click.
+const CHOICES = { country: ['— Please Specify —', 'Canada', 'United States'], state: ['— Please Specify —'] };
+for (const table of document.querySelectorAll('.dijitSelect')) {
+  const close = () => { const m = document.getElementById(`${table.id}_menu`); if (m) m.parentElement.remove(); table.setAttribute('aria-expanded', 'false'); };
+  const draw = () => {
+    const pop = document.createElement('div');
+    pop.className = 'dijitPopup';
+    pop.innerHTML = `<table id="${table.id}_menu" role="listbox"><tbody>${CHOICES[table.id].map((c) => `<tr role="option" class="dijitMenuItem"><td></td><td class="dijitMenuItemLabel"><span>${c}</span></td></tr>`).join('')}</tbody></table>`;
+    pop.addEventListener('click', (e) => {
+      const text = e.target.closest('tr').textContent;
+      table.querySelector('.dijitSelectLabel').textContent = text;
+      close();
+      if (table.id === 'country') setTimeout(() => { CHOICES.state = ['— Please Specify —', 'Illinois', 'Indiana']; const m = document.getElementById('state_menu'); if (m) { m.parentElement.remove(); redraw.state(); } }, 400);
+    });
+    document.body.append(pop);
+  };
+  window.redraw = { ...window.redraw, [table.id]: draw };
+  table.addEventListener('pointerdown', () => { if (table.getAttribute('aria-expanded') === 'true') { close(); return; } draw(); table.setAttribute('aria-expanded', 'true'); });
+}
+// One question at a time.
+const rows = [...document.querySelectorAll('.questionRow')];
+rows.slice(1).forEach((r) => { r.style.display = 'none'; });
+rows.forEach((r, n) => {
+  const next = () => { if (rows[n + 1]) rows[n + 1].style.display = 'block'; };
+  for (const x of r.querySelectorAll('input')) x.addEventListener('click', next);
+  for (const x of r.querySelectorAll('textarea')) x.addEventListener('focusin', () => setTimeout(next, 20));
+});
+</script>
+<script type="application/json" id="expected">
+{
+  "values": {
+    "#b1": "Alex",
+    "#b2": "",
+    "#b3": "(123) 000-0000",
+    "#b4": "100 Main Street",
+    "text:#country .dijitSelectLabel": "United States",
+    "text:#state .dijitSelectLabel": "Illinois",
+    "radio:_ASSESS_1": "Yes",
+    "#a2": "Yes",
+    "#a3": "Jun 2030",
+    "radio:_ASSESS_4": "Yes",
+    "#a5": "",
+    "#a6": ""
+  },
+  "left": ["Preferred First Name", "Which exams have you passed? (more questions may show"],
+  "notLeft": ["State", "Are you willing to relocate?", "Will you require sponsorship"]
+}
+</script>
+</body>
+</html>

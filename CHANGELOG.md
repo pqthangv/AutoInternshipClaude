@@ -4,6 +4,7 @@ Covers the extension and both Claude skills; lines starting with "Extension:" ar
 
 ## Unreleased
 - Extension: fills IBM, Siemens, Millennium, isolved Hire, TriNet Hire and ClearCompany forms.
+- Extension: fills both ADP systems, Workforce Now and Recruiting.
 - Extension: full-time start dates use the month after you graduate.
 
 ## 1.2.0 - 2026-12-22
