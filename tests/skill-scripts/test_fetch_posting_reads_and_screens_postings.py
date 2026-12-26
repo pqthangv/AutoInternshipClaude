@@ -227,6 +227,81 @@ class ReadsUkgPostings(FakesSites):
         self.assertEqual(fp.parse(UKG_BOARD), ('ukg', None))
 
 
+ADP_COMPANY = '11111111-2222-3333-4444-555555555555'
+ADP_JOB = f'https://workforcenow.adp.com/mascsr/default/mdf/recruitment/recruitment.html?cid={ADP_COMPANY}&jobId=9200000000001_2'
+ADP_DATA = f'{fp.ADP_NOW}9200000000001_2?cid={ADP_COMPANY}'
+ADP_EMPTY = {'postingInstructions': [], 'links': [], 'organizationalUnits': [], 'requisitionLocations': [], 'screeningRequirements': []}
+MYJOBS = 'https://myjobs.adp.com/northwind/cx/job-details?reqId=5000000000001'
+
+
+def adp_job(**extra):
+    """A made-up posting as ADP Workforce Now's public data gives it. It never names the company."""
+    return {'itemID': '9200000000001_2', 'requisitionTitle': 'Software Engineering Intern', 'postDate': '2026-12-03T23:49:00',
+            'requisitionDescription': '<p>Build data tools.</p><ul><li>Python</li></ul>',
+            'requisitionLocations': [{'address': {'cityName': 'Springfield', 'countrySubdivisionLevel1': {'codeValue': 'IL'}}, 'nameCode': {'shortName': ' Springfield, IL, US'}},
+                                     {'address': {}, 'nameCode': {'shortName': ' Remote'}}],
+            'payGradeRange': {'minimumRate': {'amountValue': 20.0, 'currencyCode': 'USD'}, 'maximumRate': {'amountValue': 24.5, 'currencyCode': 'USD'}},
+            'customFieldGroup': {'codeFields': [{'nameCode': {'codeValue': 'SalaryType'}, 'shortName': 'Hourly'}]}, **extra}
+
+
+class ReadsAdpPostings(FakesSites):
+    def read(self, url, *answers, **kw):
+        self.sites(*answers)
+        with tempfile.TemporaryDirectory() as out:
+            return fp.fetch_item(1, url, out, None, None, set(), **kw)
+
+    def test_reads_a_workforce_now_posting(self):
+        item, p = self.read(ADP_JOB, (ADP_DATA, 200, adp_job(), None), note_company='Northwind Labs')
+        self.assertEqual((p['company'], p['role'], p['location'], p['pay'], p['posted']),
+                         ('Northwind Labs', 'Software Engineering Intern', 'Springfield, IL; Remote', '$20 to $24.50 per hour', '2026-12-03'))
+        self.assertIn('- Python', p['description'])
+        self.assertIs(item['check_company'], True)
+
+    def test_a_posting_with_no_pay_says_none(self):
+        self.assertEqual(self.read(ADP_JOB, (ADP_DATA, 200, adp_job(payGradeRange={}), None))[1]['pay'], '')
+
+    def test_a_posting_the_company_no_longer_lists_is_closed(self):
+        self.assertIs(self.read(ADP_JOB, (ADP_DATA, 200, ADP_EMPTY, None))[0].get('closed'), True)
+
+    def test_an_answer_it_does_not_know_goes_to_the_browser(self):
+        # An unknown company (404), and data whose fields have changed: neither says the posting closed.
+        for answers in ([], [(ADP_DATA, 200, {'title': 'Software Engineering Intern'}, None)]):
+            item, _ = self.read(ADP_JOB, *answers)
+            self.assertIs(item['ok'], False)
+            self.assertNotIn('closed', item)
+
+    def test_reads_a_myjobs_posting(self):
+        def read(client, **extra):
+            j = {'jobTitle': 'SWE Intern', 'publishedJobTitle': 'Software Engineering Intern', 'postingDate': '2026-11-02T06:06:30Z', 'jobDescription': '<p>Build data tools.</p>',
+                 'requisitionLocations': [{'address': {'cityName': 'Springfield', 'countrySubdivisionLevel1': {'codeValue': 'IL'}, 'country': {'codeValue': 'USA', 'longName': 'United States'}}}], **extra}
+            return self.read(MYJOBS, (f'{fp.ADP_MYJOBS}career-site/northwind', 200, {'orgoid': 'ORG1', 'clientName': client}, None),
+                             (f'{fp.ADP_MYJOBS}job-requisitions/5000000000001', 200, {'jobRequisitions': [j]}, None))
+        item, p = read('Northwind Labs, Inc.')
+        self.assertEqual((p['company'], p['role'], p['location'], p['posted']), ('Northwind Labs', 'Software Engineering Intern', 'Springfield, IL', '2026-11-02'))
+        self.assertNotIn('check_company', item)
+        # A group's whole list of companies isn't a name: the site's own is used, to be checked.
+        item, p = read('Contoso, Fabrikam, Northwind')
+        self.assertEqual((p['company'], item['check_company']), ('Northwind', True))
+
+    def test_a_myjobs_posting_it_cannot_find_goes_to_the_browser(self):
+        item, _ = self.read(MYJOBS, (f'{fp.ADP_MYJOBS}career-site/northwind', 200, {'orgoid': 'ORG1', 'clientName': 'Northwind Labs'}, None),
+                            (f'{fp.ADP_MYJOBS}job-requisitions/', 200, '<!DOCTYPE html><html></html>', None))
+        self.assertIn('may have closed', item['error'])
+        self.assertNotIn('closed', item)
+
+    def test_reads_the_ids_from_adp_links(self):
+        self.assertEqual(fp.parse(ADP_JOB)[1], {'cid': ADP_COMPANY, 'id': '9200000000001_2'})
+        self.assertEqual(fp.parse(f'https://workforcenow.adp.com/job?cid={ADP_COMPANY}&jobId=560000'), ('adp', {'cid': ADP_COMPANY, 'id': '560000'}))
+        self.assertEqual(fp.parse(MYJOBS), ('adp', {'site': 'northwind', 'id': '5000000000001'}))
+        self.assertEqual(fp.parse('https://myjobs.adp.com/northwind/job/5000000000001'), ('adp', {'site': 'northwind', 'id': '5000000000001'}))
+        self.assertEqual(fp.parse('https://myjobs.adp.com/northwind/cx/job-listing'), ('adp', None))
+
+    def test_a_site_that_checks_for_robots_goes_to_the_browser(self):
+        item, _ = self.read(URL, (URL, 200, '<html><head><script>window.awsWafCookieDomainList = [];</script></head></html>', None))
+        self.assertIn('checks for robots', item['error'])
+        self.assertNotIn('closed', item)
+
+
 class FindsWhereTheFormIs(FakesSites):
     def test_reads_the_id_from_eightfold_links(self):
         for url in (EIGHTFOLD_JOB, f'{EIGHTFOLD}/careers?pid=1234567&domain=northwind.example.com',

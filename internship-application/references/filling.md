@@ -27,7 +27,7 @@ It clears the last message, so a "Site message:" line at the top of the page is 
 
 **Sign-ins and accounts.** Never create accounts, type passwords or enter verification codes. Hand the sign-in over like an upload:
 
-- Go as far as you can; stop on the sign-in page, or on a page that makes an account (Register, Create Account, Sign Up: name, email and password boxes), also one that opens after signing in. Paycom's **Getting You Started** or **Create Account** pop-up after **Apply** is one too, with or without password boxes: leave it empty.
+- Go as far as you can; stop on the sign-in page, or on a page that makes an account (Register, Create Account, Sign Up: name, email and password boxes), also one that opens after signing in. Paycom's **Getting You Started** or **Create Account** pop-up after **Apply** is one too, with or without password boxes: leave it empty. So are the first page after **Apply** on ADP Workforce Now and ClearCompany (name, email and phone boxes), and isolved Hire's emailed code, **Tell us about yourself** card and **Setup Password**.
 - Tell the user the site and company, whether to sign in or create an account, that their browser's password manager can fill and save the password, and that they'll need any email verification code. Each company's site needs its own account, even when two companies use the same system (Workday, UKG).
 - When they're done, continue in the same tab.
 - If the page then shows an error ("wrong email address or password", "account locked", "Permission Denied"), stay on that page; never open another page or the application link instead. Quote the error to the user word for word, with what the page offers (Create Account, Forgot Password).
@@ -76,6 +76,16 @@ On Workday's review page, read every Role Description in the page text. If one s
   - Step 1: attach the resume to **Resume**. Click **Add Profile Link** once for each of the user's links, type the address, and set each one's type: LinkedIn, or Other for any other site.
   - A date box takes only a day clicked in its calendar. For one the report left, click the calendar button beside it, then in one batch click the arrow after the month's name once for every month still to go, and `find` the day.
   - Step 3: Yes to being a current university student brings up the anticipated graduation date. Fill it too.
+- IBM and Siemens (`careers.ibm.com`, `jobs.siemens.com`): press the Fill button on each step, and once more when an answer of yours brings up new fields.
+  - For a search list the report left, click it by reference, type the option's first words, wait 3 seconds and `find` the option, in one batch, then click its reference.
+  - Each job and school is a row; **add another** makes the next one. When a job's date box wants a whole day, use the first day of the month for a start and the last for an end.
+  - On Siemens, attach the resume to **CV / Resume**, and give each job's Description its bullets from resume-src/.
+- ADP Workforce Now (`workforcenow.adp.com`): press the Fill button on each step. For a list it left, click it by reference, wait a second and `find` the option, in one batch, then click its reference. Pay takes a number alone: choose **Hourly** or **Annually** beside it.
+- ADP Recruiting (`recruiting.adp.com`, where **Apply** on `myjobs.adp.com` leads): questions show one at a time. Answer the one the report left, then press the Fill button again. Repeat until no new question shows.
+- isolved Hire (`<company>.isolvedhire.com`): press the Fill button on each step, then **Proceed to Next Step**. Attach the resume to **Choose a file**. Leave **Sign Up For Job Alerts** alone.
+- TriNet Hire (`app.trinethire.com`): one page. Tick **per hour** when the pay you entered is by the hour.
+- ClearCompany (`<company>.clearcompany.com`): press the Fill button on each page, then **Continue**. A page that asks for a video is the user's: skip it when it's optional, else hand it over. The last page's **Submit** sends the application.
+- Millennium (`campusjobs.mlp.com`): **Apply Now** starts a draft, so click it only on the job you're applying to. For a date box the report left, click it and `find` the day in the calendar that opens.
 - Workday search lists (a Search box over "0 items selected"; the report calls them "search list"): click the box, type the name of the item you want, press Enter once, wait 2 seconds and `find` it, in one batch, then click its reference. When the list has categories (How Did You Hear: "Job Board/Site", "Website"), type the item's own name, not the category's: "Other Job Board", "Other", "Indeed". Typing "Other" shows every item with "Other" in its name. Press Enter only to run the search: once items show, Enter picks the highlighted first one. Then `find` must show "1 item selected, <the item you meant>". If it shows another item, click that chosen item, press Delete and pick again, before **Save and Continue**.
 - No screenshots to see options or check picks.
 - Screenshots: one per page or step, on its own after filling and before Save and Continue, to check nothing is red or empty, and one more only when something didn't take. Never add a screenshot to the end of a batch of actions. Check a click, a pick or typed text with `find` or the field's value in `read_page`, never a screenshot.
@@ -95,8 +105,8 @@ On Workday's review page, read every Role Description in the page text. If one s
 
    The first line ends "Profile: N saved answers.", the extension's count. If N is lower than the number of `savedAnswers` in profile.json, the extension is behind: tell the user to restore it (`references/profile.md`; at once when N is 0). Filling subagents in a batch give N on their `Extension answers:` line instead.
 3. Skim Filled and Already filled against the profile and resume. Fix only what's clearly wrong, and mention it.
-4. Work through the Left list only, with the rules below. The resume upload is always on it.
-5. On multi-step forms (Workday, Oracle, iCIMS, Taleo), press the button first on every step, Workday's Application Questions and Voluntary Disclosures included, then finish the step by hand, click the step button (**Save and Continue**, **Next**; on iCIMS **Submit**, as "iCIMS has no review page" below says), and wait for the next step. Repeat until the review page.
+4. Work through the Left list only, with the rules below. The resume upload is always on it. When a line says more questions may show, answer that one and press the button again.
+5. On multi-step forms (Workday, Oracle, iCIMS, Taleo, IBM, ADP), press the button first on every step, Workday's Application Questions and Voluntary Disclosures included, then finish the step by hand, click the step button (**Save and Continue**, **Next**; on iCIMS **Submit**, as "iCIMS has no review page" below says), and wait for the next step. Repeat until the review page.
 
 **Without it** (no tab, the built-in browser, or the panel says it couldn't fill), fill the whole form from the profile and the master resume.
 
