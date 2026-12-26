@@ -35,7 +35,14 @@
     "https://recruiting.ultipro.com/*",
     "https://recruiting2.ultipro.com/*",
     "https://*.rec.pro.ukg.net/*",
-    "https://www.tesla.com/*"
+    "https://www.tesla.com/*",
+    "https://careers.ibm.com/*",
+    "https://jobs.siemens.com/*",
+    "https://career.mlp.com/*",
+    "https://campusjobs.mlp.com/*",
+    "https://*.isolvedhire.com/*",
+    "https://app.trinethire.com/*",
+    "https://*.clearcompany.com/*"
   ],
   "background": { "service_worker": "background.js" },
   "content_scripts": [
@@ -80,7 +87,16 @@
         "https://recruiting2.ultipro.com/*/jobboard/*",
         "https://*.rec.pro.ukg.net/*/JobBoard/*",
         "https://*.rec.pro.ukg.net/*/jobboard/*",
-        "https://www.tesla.com/careers/search/*"
+        "https://www.tesla.com/careers/search/*",
+        "https://careers.ibm.com/*/careers/*",
+        "https://jobs.siemens.com/*/externaljobs/*",
+        "https://career.mlp.com/careers*",
+        "https://campusjobs.mlp.com/careers*",
+        "https://campusjobs.mlp.com/careerhub*",
+        "https://*.isolvedhire.com/apply/*",
+        "https://*.isolvedhire.com/jobs/*",
+        "https://app.trinethire.com/companies/*",
+        "https://*.clearcompany.com/careers/*"
       ],
       "js": ["bridge.js"],
       "all_frames": true,

@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>isolved Hire application form</title>
+<link rel="stylesheet" href="test-page.css">
+</head>
+<body>
+<!-- Tests: isolved Hire's forms. The page also holds a "job alerts" sign-up that isn't part of the application: none of it
+     is filled, ticked or reported. A code sent by email is typed one digit per box, by the person, so those boxes aren't
+     even listed. "How did you hear" is two lists under one label: the first is named only by data-question-title, and the
+     second shows and gets its choices from the server once the first is answered. The agreement is left. -->
+<h1>Applying to Contoso</h1>
+<h2>Check your email</h2>
+<div class="row"><input id="digit-1" aria-label="Digit 1 of 2" autocomplete="off"><input id="digit-2" aria-label="Digit 2 of 2" autocomplete="off"></div>
+
+<h2>Contact information</h2>
+<div class="row"><label for="first_name">First Name</label><input id="first_name" placeholder="First Name*"></div>
+<div class="row"><label for="contact_number">Phone Number</label><input id="contact_number" placeholder="Phone Number*"></div>
+<div class="row"><label for="country_id">Country/Territory</label><select id="country_id" role="combobox"><option value="">Country/Territory*</option><option value="1">United States</option><option value="2">Canada</option></select></div>
+<div class="row"><label for="state_id">State/Province</label><select id="state_id" role="combobox"><option value="">State/Province*</option><option value="1">Idaho</option><option value="2">Illinois</option></select></div>
+<div class="row"><label class="inline"><input type="checkbox" id="agree"> I agree to Contoso's applicant policy</label></div>
+
+<h2>Source</h2>
+<div class="row"><div><label for="source_id">How did you hear about this position?*</label></div>
+  <div><select data-question-title="Source Type" id="source_type_id" required><option value="" selected>-- Select a Source Type--</option><option value="1">Company Website</option><option value="2">Job Board (for example, Indeed)</option><option value="4">Referral</option></select>
+  <select data-question-title="Source" style="display:none" id="source_id" required></select></div></div>
+
+<div id="refer-widget"><h3>Sign up for job alerts</h3><form>
+  <label for="refer-name">Name</label><input id="refer-name">
+  <label for="refer-location">Location</label><input id="refer-location">
+  <label for="refer-title">Job title</label><input id="refer-title">
+  <label class="inline"><input type="checkbox" id="refer-terms"> I accept the terms</label></form></div>
+<script>
+document.getElementById('source_type_id').addEventListener('change', (e) => {
+  const list = document.getElementById('source_id');
+  if (e.target.value === '2') setTimeout(() => { list.innerHTML = '<option value="">-- Select a Source--</option><option value="7">Employee</option><option value="8">Indeed</option><option value="9">Other</option>'; list.style.display = ''; }, 150);
+});
+</script>
+<script type="application/json" id="expected">
+{
+  "values": {
+    "#digit-1": "",
+    "#digit-2": "",
+    "#first_name": "Alex",
+    "#contact_number": "(123) 000-0000",
+    "#country_id": "United States",
+    "#state_id": "Illinois",
+    "checked:#agree": false,
+    "#source_type_id": "Job Board (for example, Indeed)",
+    "#source_id": "Indeed",
+    "#refer-name": "",
+    "#refer-location": "",
+    "#refer-title": "",
+    "checked:#refer-terms": false
+  },
+  "left": ["I agree to Contoso's applicant policy"],
+  "notLeft": ["Digit", "Name", "accept the terms", "Source"]
+}
+</script>
+</body>
+</html>

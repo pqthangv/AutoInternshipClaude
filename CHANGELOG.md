@@ -3,7 +3,8 @@
 Covers the extension and both Claude skills; lines starting with "Extension:" are about the extension. The Chrome Web Store can skip versions. Downloads: [releases](https://github.com/pqthangv/AutoInternshipClaude/releases).
 
 ## Unreleased
-Nothing yet.
+- Extension: fills IBM, Siemens, Millennium, isolved Hire, TriNet Hire and ClearCompany forms.
+- Extension: full-time start dates use the month after you graduate.
 
 ## 1.2.0 - 2026-12-22
 - Extension: fills UKG (UltiPro) and Tesla forms.

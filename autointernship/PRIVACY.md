@@ -1,6 +1,6 @@
 # AutoInternship privacy policy
 
-Last updated: December 22, 2026
+Last updated: December 26, 2026
 
 AutoInternship is a Chrome extension that fills job application forms from a profile you save in it. This policy covers the extension.
 
@@ -35,7 +35,7 @@ This project also has Claude skills that can read `profile.json` from your job-s
 ## Permissions
 
 - **Storage**: keeps your profile, resume and setting on your device.
-- **Access to job application sites** (greenhouse.io, lever.co, ashbyhq.com, myworkdayjobs.com, myworkday.com, myworkdaysite.com, smartrecruiters.com, workable.com, icims.com, jobvite.com, bamboohr.com, applytojob.com (JazzHR), recruiting.paylocity.com, jobs.dayforcehcm.com (Dayforce), taleo.net (Taleo), jobs.dover.com and app.dover.io (Dover), eightfold.ai (Eightfold), ats.rippling.com (Rippling), avature.net (Avature), paycomonline.net (Paycom; the Fill button only on its careers pages), recruiting.ultipro.com, recruiting2.ultipro.com and rec.pro.ukg.net (UKG; the Fill button only on its job board pages), www.tesla.com (Tesla; only on its job search and application pages), Oracle Recruiting Cloud on oraclecloud.com, and SAP SuccessFactors career sites on successfactors.com, successfactors.eu, sapsf.com, sapsf.eu and ns2cloud.com): shows the Fill button on application pages and fills their forms, including forms inside embedded frames.
+- **Access to job application sites** (greenhouse.io, lever.co, ashbyhq.com, myworkdayjobs.com, myworkday.com, myworkdaysite.com, smartrecruiters.com, workable.com, icims.com, jobvite.com, bamboohr.com, applytojob.com (JazzHR), recruiting.paylocity.com, jobs.dayforcehcm.com (Dayforce), taleo.net (Taleo), jobs.dover.com and app.dover.io (Dover), eightfold.ai (Eightfold), ats.rippling.com (Rippling), avature.net (Avature), paycomonline.net (Paycom; the Fill button only on its careers pages), recruiting.ultipro.com, recruiting2.ultipro.com and rec.pro.ukg.net (UKG; the Fill button only on its job board pages), www.tesla.com (Tesla; only on its job search and application pages), careers.ibm.com (IBM), jobs.siemens.com (Siemens), career.mlp.com and campusjobs.mlp.com (Millennium), isolvedhire.com (isolved Hire), app.trinethire.com (TriNet Hire), clearcompany.com (ClearCompany; the Fill button only on its careers pages), Oracle Recruiting Cloud on oraclecloud.com, and SAP SuccessFactors career sites on successfactors.com, successfactors.eu, sapsf.com, sapsf.eu and ns2cloud.com): shows the Fill button on application pages and fills their forms, including forms inside embedded frames.
 - **activeTab and scripting**: fill the page you're on when you use the popup or the keyboard shortcut.
 
 ## Deleting your data

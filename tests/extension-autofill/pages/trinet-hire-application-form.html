@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TriNet Hire application form</title>
+<link rel="stylesheet" href="test-page.css">
+<style>
+.chosen-single { display: block; width: 280px; height: 24px; border: 1px solid #888; }
+.chosen-drop { display: none; }
+.chosen-with-drop .chosen-drop { display: block; }
+.chosen-results { list-style: none; margin: 0; padding: 0; }
+</style>
+</head>
+<body>
+<!-- Tests: TriNet Hire's one-page form. Its Yes/No lists are drawn by Chosen over a hidden <select>: the pick has to go
+     through the drawn list, and its search box is never typed into (it once got "Yes" and was reported as filled with
+     nothing chosen). Its labels point at ids that don't exist ("desired_salary" for "applicant_desired_salary"), so each
+     is found by the box's name: the salary box isn't "per hour", the words of the checkbox beside it. The street box is
+     headed "Location" and says "Address" itself. A list with no answer in the profile is left unopened. -->
+<h1>Apply for this job</h1>
+<form>
+<div class="row"><label for="first_name">First name</label><input name="applicant[first_name]" id="applicant_first_name"></div>
+<div class="row"><label for="address">Location</label><input placeholder="Address" name="applicant[address]" id="applicant_address"></div>
+<div class="row"><div><input placeholder="City" name="applicant[city]" id="applicant_city"></div><div><input placeholder="State" name="applicant[state]" id="applicant_state"></div><div><input placeholder="Postal" name="applicant[postal]" id="applicant_postal"></div></div>
+<div class="row"><label for="desired_salary">What pay are you hoping for (salary)?</label>
+  <div><label class="inline">per hour <input type="checkbox" name="applicant[is_per_hour]" id="applicant_is_per_hour"></label></div>
+  <input placeholder="Your answer" name="applicant[desired_salary]" id="applicant_desired_salary" maxlength="11"></div>
+<div class="row"><label for="work_here">Are you authorized to work in the United States?</label>
+  <select class="drawn" name="applicant[work_here]" id="applicant_work_here"><option value=""></option><option value="1">Yes</option><option value="0">No</option></select></div>
+<div class="row"><label for="sponsor">Will you need visa sponsorship now or in the future?</label>
+  <select class="drawn" name="applicant[sponsor]" id="applicant_sponsor"><option value=""></option><option value="1">Yes</option><option value="0">No</option></select></div>
+<div class="row"><label for="shirt">Shirt size</label>
+  <select class="drawn" name="applicant[shirt]" id="applicant_shirt"><option value=""></option><option>S</option><option>M</option></select></div>
+</form>
+<script>
+// A small stand-in for Chosen: the box opens on mousedown and a choice is taken on mouseup. It notices no change made to
+// the <select> itself.
+for (const sel of document.querySelectorAll('.drawn')) {
+  sel.style.display = 'none';
+  const box = document.createElement('div');
+  box.className = 'chosen-container chosen-container-single';
+  box.innerHTML = '<a class="chosen-single"><span>Choose</span></a><div class="chosen-drop"><div class="chosen-search"><input class="chosen-search-input" type="text" autocomplete="off"></div><ul class="chosen-results"></ul></div>';
+  sel.after(box);
+  const list = box.querySelector('ul');
+  box.querySelector('.chosen-single').addEventListener('mousedown', () => {
+    if (box.classList.toggle('chosen-with-drop')) list.innerHTML = [...sel.options].filter((o) => o.value).map((o) => `<li class="active-result" data-option-array-index="${o.index}">${o.text}</li>`).join('');
+    else list.innerHTML = '';
+  });
+  list.addEventListener('mouseup', (e) => {
+    sel.selectedIndex = Number(e.target.dataset.optionArrayIndex);
+    box.querySelector('span').textContent = e.target.textContent;
+    box.classList.remove('chosen-with-drop');
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+}
+</script>
+<script type="application/json" id="expected">
+{
+  "values": {
+    "#applicant_first_name": "Alex",
+    "#applicant_address": "100 Main Street",
+    "#applicant_city": "Springfield",
+    "#applicant_state": "IL",
+    "#applicant_postal": "62701",
+    "#applicant_desired_salary": "25 per hour",
+    "checked:#applicant_is_per_hour": false,
+    "#applicant_work_here": "Yes",
+    "#applicant_sponsor": "Yes",
+    "#applicant_shirt": "",
+    "text:#applicant_sponsor + .chosen-container .chosen-single": "Yes",
+    "#applicant_work_here + .chosen-container input": ""
+  },
+  "left": ["Shirt size"],
+  "notLeft": ["per hour", "authorized to work"]
+}
+</script>
+</body>
+</html>
