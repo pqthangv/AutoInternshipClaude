@@ -235,10 +235,9 @@ def x_ticks(start, end):
                 out.append(d)
             y, m = (y + 1, 1) if m == 12 else (y, m + 1)
 
-    span = (end - start).days
-    options = []
-    if span <= 60:
-        options += [("day", lambda n=n: days(n)) for n in (1, 2, 7, 14)]
+    # Dates for as long as they fit (about 15 weeks). Month names any earlier
+    # leave two or three labels, the outer ones at the chart's edges.
+    options = [("day", lambda n=n: days(n)) for n in (1, 2, 7, 14)]
     options += [("month", lambda n=n: months(n)) for n in (1, 2, 3, 6)]
     options += [("year", lambda n=n: months(12 * n)) for n in (1, 2, 5, 10, 20)]
     for kind, make in options:
