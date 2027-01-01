@@ -479,6 +479,47 @@ class FindsWhereTheFormIs(FakesSites):
         self.assertNotIn('apply_url', fp.other({'url': COMPANY_JOB}))
 
 
+SF_FORM = 'https://career9.successfactors.com/career?career_ns=job_listing&company=northwind&career_job_req_id=5550001'
+SF_SIGN_IN = ('https://career9.successfactors.com/career?company=northwind'
+              '&login_ns=login&career_ns=job_application&lang=en_US')
+SF_SERVER = '''<script>var site = {"ssoCompanyId"   : 'northwind', "ssoUrl"  : 'https://career9.successfactors.com'};</script>'''
+
+
+class FindsTheSuccessFactorsSignInPage(FakesSites):
+    def fetch(self, body, url=SF_JOB):
+        self.sites((url, 200, body, None))
+        with tempfile.TemporaryDirectory() as out:
+            item, _ = fp.fetch_item(1, url, out, None, None, set())
+            return item, Path(item['file']).read_text(encoding='utf-8') if item.get('file') else ''
+
+    def test_a_job_page_that_names_its_server_gives_the_sign_in_page(self):
+        item, text = self.fetch(SF_OPEN.replace('</body>', SF_SERVER + '</body>'))
+        self.assertEqual(item['sign_in_url'], SF_SIGN_IN)
+        self.assertNotIn('apply_url', item)  # the form is still opened from the job's page
+        self.assertIn(f'- Sign in at: {SF_SIGN_IN}\n', text)
+
+    def test_a_job_page_with_json_ld_gives_it_too(self):
+        item, _ = self.fetch(job_page(SF_SERVER, description='<p>Build data tools.</p>'))
+        self.assertTrue(item['ok'])
+        self.assertEqual(item['sign_in_url'], SF_SIGN_IN)
+
+    def test_a_posting_it_cannot_read_still_gives_it(self):
+        no_description = job_page(SF_SERVER, description='')
+        for url, body in ((SF_JOB, f'<html><body>{SF_SERVER}</body></html>'), (SF_JOB, no_description), (SF_FORM, '<html><body></body></html>')):
+            with self.subTest(url=url, body=body):
+                item, _ = self.fetch(body, url)
+                self.assertFalse(item['ok'])
+                self.assertEqual(item['sign_in_url'], SF_SIGN_IN)
+
+    def test_other_sites_and_servers_get_none(self):
+        for extra in ('', SF_SERVER.replace('career9.successfactors.com', 'login.example.com'), SF_SERVER.replace("'northwind'", "''")):
+            with self.subTest(extra=extra):
+                item, text = self.fetch(SF_OPEN.replace('</body>', extra + '</body>'))
+                self.assertTrue(item['ok'])
+                self.assertNotIn('sign_in_url', item)
+                self.assertNotIn('Sign in at', text)
+
+
 class ScreensPostings(unittest.TestCase):
     """screen() says skip only for clear cases; check means the main session judges it; ok goes ahead."""
 

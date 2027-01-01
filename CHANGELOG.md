@@ -3,7 +3,7 @@
 Covers the extension and both Claude skills; lines starting with "Extension:" are about the extension. The Chrome Web Store can skip versions. Downloads: [releases](https://github.com/pqthangv/AutoInternshipClaude/releases).
 
 ## Unreleased
-Nothing yet.
+- SuccessFactors: you sign in first, so its form is filled only once.
 
 ## 1.2.4 - 2027-01-01
 - Extension: fills Cornerstone, TikTok, ByteDance, Waymo and UBS forms.

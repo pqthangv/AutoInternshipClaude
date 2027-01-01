@@ -27,7 +27,8 @@ opened in the browser as before. LinkedIn is never read.
 
 A posting page can still list a job the site that holds its form has closed, or point to another site for the form
 altogether. When the script finds where the form is, it says so as "apply_url" (the file's "Apply at:" line), and it
-checks that site too where it can: icims_behind(), oracle_behind() and eightfold().
+checks that site too where it can: icims_behind(), oracle_behind() and eightfold(). A SuccessFactors posting also gets
+"sign_in_url" (the file's "Sign in at:" line): see successfactors_sign_in().
 
 --profile screens each posting against the user's status, degree and availability before anyone tailors for it:
 "skip" when it plainly rules the user out (excludes F-1 students or temporary visas, no CPT or OPT, permanent work
@@ -85,11 +86,13 @@ import find_internships as fi  # noqa: E402  (the queue search: one reading of r
 
 class Failed(Exception):
     """A posting this script can't fetch; the message says why and what to do instead. apply_url: where its form is,
-    when the script found that much (the browser check should start there)."""
+    when the script found that much (the browser check should start there). sign_in_url: where the user signs in for it
+    (successfactors_sign_in)."""
 
-    def __init__(self, message, apply_url=None):
+    def __init__(self, message, apply_url=None, sign_in_url=None):
         super().__init__(message)
         self.apply_url = apply_url
+        self.sign_in_url = sign_in_url
 
 
 class Blocked(Failed):
@@ -659,6 +662,30 @@ def successfactors(body, final):
             'description': section_text(inner_html(body, m)), 'questions': [], 'self_id': [], 'consent': [], 'form_note': ''}
 
 
+SF_HOST = re.compile(r'[a-z0-9-]+\.(?:successfactors|sapsf|ns2cloud)\.(?:com|eu|cn)')  # where SuccessFactors forms are
+
+
+def successfactors_sign_in(url, body):
+    """The Sign In page of the SuccessFactors company behind a job page, or None when the page isn't such a company's.
+
+    Opened from its job, a company's form can be one page that makes an account and applies at once (Choose Password at
+    the top, the application below). Fillers filled that page, the user then signed in with the account they already
+    had, and the signed-in form came up empty: filled twice, two times on 2027-01-01. The same company's address without
+    a job number opens its Sign In page, which has "Create an account" too. All 32 companies tried that day had it.
+
+    A company's own job pages name its server and its id there ("ssoUrl", "ssoCompanyId" in the page's script; 24 of 24
+    from the queue). A link straight to the form has both in its address."""
+    u = urllib.parse.urlparse(url)
+    host, company = u.netloc.lower(), (urllib.parse.parse_qs(u.query).get('company') or [''])[0]
+    if not SF_HOST.fullmatch(host):
+        sso = dict(re.findall(r'''"(ssoCompanyId|ssoUrl)"\s*:\s*["']([^"'<>]*)["']''', body))
+        host, company = urllib.parse.urlparse(sso.get('ssoUrl', '')).netloc.lower(), sso.get('ssoCompanyId', '')
+    if not SF_HOST.fullmatch(host) or not company.strip():
+        return None
+    return (f'https://{host}/career?company={urllib.parse.quote(company.strip())}'
+            '&login_ns=login&career_ns=job_application&lang=en_US')
+
+
 TALEO_DATE = re.compile(r'^([A-Z][a-z]{2}) (\d{1,2}), (20\d{2})\b')
 TALEO_PLACE = re.compile(r'^(United States|USA|US|[A-Z][a-z]+( [A-Z][a-z]+)*)-[A-Za-z][^-<]*-[A-Za-z]')  # country-state-city[-street]
 
@@ -887,15 +914,16 @@ def other(p):
     if says_closed(body):
         raise Closed('closed: the site says this posting no longer exists.')
     j = json_ld_posting(body)
+    sign_in = successfactors_sign_in(p['url'], body) or successfactors_sign_in(final, body)
     if not j:
         d = successfactors(body, final)
         if d and d['description']:
-            return d
-        raise Failed('not a site with public job data here. Open it in the browser.')
-    d = from_json_ld(j, final)
+            return {**d, 'sign_in_url': sign_in}
+        raise Failed('not a site with public job data here. Open it in the browser.', sign_in_url=sign_in)
+    d = {**from_json_ld(j, final), 'sign_in_url': sign_in}
     apply = icims_behind(final, body) or oracle_behind(final, body)
     if apply:
-        d['apply_url'] = apply
+        d.update(apply_url=apply, sign_in_url=None)
     return d
 
 
@@ -947,6 +975,7 @@ def eightfold(p):
         return d
     if says_closed(body):
         raise Closed('closed: the site that takes its applications says this posting no longer exists.')
+    d['sign_in_url'] = successfactors_sign_in(final, body)
     if urllib.parse.urlparse(final).path.strip('/'):  # the posting's page, not the site's home page
         d['apply_url'] = final
     return d
@@ -2130,7 +2159,8 @@ SOURCE = {'other': 'the posting page', 'icims': 'the iCIMS posting page', 'amazo
 
 
 def as_markdown(url, site, p):
-    lines = [f"# {p['role']} — {p['company']}", f'- URL: {url}'] + ([f"- Apply at: {p['apply_url']}"] if p.get('apply_url') else []) + [
+    lines = [f"# {p['role']} — {p['company']}", f'- URL: {url}'] + ([f"- Apply at: {p['apply_url']}"] if p.get('apply_url') else []) + (
+             [f"- Sign in at: {p['sign_in_url']}"] if p.get('sign_in_url') else []) + [
              f"- Deadline: {p['deadline'] or 'none listed'}",
              f"- Location: {p['location'] or 'not listed'}", f"- Pay: {p['pay'] or 'not listed in the job data (check the description)'}",
              f"- Posted: {p['posted'] or 'not listed'}",
@@ -2248,7 +2278,7 @@ def fetch_item(n, url, out_dir, status, rows, blocked, note_company=None):
         if note_company and p.get('company_from_url') and p['company'].endswith(' employer'):  # the page names no company
             p['company'] = note_company
         if site in ('other', 'eightfold', 'ukg', 'adp', 'paycor', 'cornerstone') and (not p['role'] or not p['description']):
-            raise Failed("the page's job data has no title or description. Open it in the browser.")
+            raise Failed("the page's job data has no title or description. Open it in the browser.", sign_in_url=p.get('sign_in_url'))
         if status:
             p['screen'], p['screen_why'] = screen({**p, 'url': url}, status)  # the link's words count for unclear titles
             p['date_note'] = date_note(p, status) if p['screen'] != 'skip' else []
@@ -2269,6 +2299,8 @@ def fetch_item(n, url, out_dir, status, rows, blocked, note_company=None):
                 item['dates_dont_match'] = p['date_note']
         if p.get('apply_url'):
             item['apply_url'] = p['apply_url']
+        if p.get('sign_in_url'):
+            item['sign_in_url'] = p['sign_in_url']
         if p.get('company_from_url'):
             item['check_company'] = True
         if rows is not None:
@@ -2296,6 +2328,8 @@ def fetch_item(n, url, out_dir, status, rows, blocked, note_company=None):
             item['apply_url'] = e.apply_url
         elif site == 'icims' and ids and not isinstance(e, Closed):  # the link alone gives the address
             item['apply_url'] = icims_apply(ids['host'], ids['id'])
+        if e.sign_in_url:
+            item['sign_in_url'] = e.sign_in_url
         if isinstance(e, Blocked):
             blocked.add(e.host)
         if isinstance(e, Closed):
