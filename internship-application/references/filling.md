@@ -35,7 +35,12 @@ It clears the last message, so a "Site message:" line at the top of the page is 
 
 When the account's boxes are part of the application form itself (iCIMS's first step, "Create a login": Login, Password and Password (Re-enter) above the whole profile), it's a form page, not a sign-in page. Fill all of it as on any other step: press the Fill button, attach the resume and cover letter, type the profile's email in Login, and answer every other field. Leave only the password boxes. Then hand over: the user types a password in both boxes (their browser's password manager can make and save one) and clicks the step's button (**Submit** on iCIMS), which creates the account. Never tell them it only saves the step ("iCIMS has no review page"). When they're done, continue in the same tab on the next step.
 
-SuccessFactors' apply page for someone without an account is one too: the email boxes and **Choose Password** and **Retype Password** at the top, the whole application below, **Apply** at the bottom. Fill it the same way and leave only the two password boxes for the user. Its **Apply** sends the application: it's the page before Submit (submitting.md).
+SuccessFactors' apply page with **Choose Password** and **Retype Password** boxes is a sign-in page, even with the whole application below them:
+
+- Fill nothing on it, attach nothing, and don't press the Fill button.
+- Open the site's Sign In page in the same tab: job-posting.md's **Sign in at** address, or without one `https://<host>/career?company=<company>&login_ns=login&career_ns=job_application&lang=en_US`, with the host and company from the apply page's own address. It also has **Create an account**. Stop there and hand it over, as above.
+- Once the user has signed in, open the application link in that tab, then its **Apply** link. The form now has no password boxes: fill it, and replace the resume and cover letter it kept from an earlier application.
+- If it still shows the password boxes, click **Please sign in** at its top, which opens a sign-in box there, and hand that over.
 
 ## Filling the form
 
